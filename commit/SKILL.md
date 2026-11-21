@@ -96,8 +96,10 @@ staging their unstaged hunks. An isolated index is an option.
 Inspect the final index. Commit that index without a trailing path list:
 `git commit -- <paths>` can capture unstaged content after hunk staging.
 Continue when the index contains the complete boundary alone and excluded work
-remains recoverable in its original state. For a clear boundary, stage it and run
-the step 4 check in one shell call.
+remains recoverable in its original state. For a clear boundary, stage it, print
+`git diff --cached --stat` and run the step 4 check in one shell call, chained with
+`&&` so the check runs only after staging succeeds. When the printed index differs
+from the boundary, correct it and run the check again.
 
 ### 4. Validate the index
 
@@ -116,7 +118,8 @@ is recorded.
 
 ### 5. Generate the message
 
-The staged diff proves what changed; the request, linked issue and supplied
+Write the message yourself; do not hand the draft to another model, subagent or
+CLI. The staged diff proves what changed; the request, linked issue and supplied
 context establish why. Recent commits supply style, not facts.
 
 Use Conventional Commits for proposals and commits:
@@ -157,9 +160,19 @@ Immediately before each commit attempt, record exact `HEAD`, short status, inten
 message and staged diff. Keep the boundary fixed through retries. Commit after
 staging and validation, using `git commit -F <file>` for any body or multiline
 message; `-m <subject>` is only for a subject alone. Run hooks; never bypass them
-with `--no-verify`. Write the message file, commit and run the post-attempt
-inspection below in one shell call, for example
-`git commit -F <file>; git log -1 --format='%H %P%n%B' --stat; git status --short`.
+with `--no-verify`.
+
+Record that state, commit and run the post-attempt inspection below in one shell
+call. Print the commit's exit status, because the inspection commands after it
+succeed either way. The index tree recorded first must equal the new commit's tree:
+
+```sh
+base=$(git rev-parse HEAD); echo "baseline $base index-tree $(git write-tree)"
+git status --short; git diff --cached --stat
+git commit -F <file>; echo "commit exit $?"
+git log -1 --format='%H %P %T%n%B' --stat; git status --short
+git diff "$base" --stat; git diff --cached --stat; git diff --stat
+```
 
 After every attempt inspect `HEAD`, its parents, full message, stat, diff from the
 baseline, short status, and staged/unstaged boundary diffs. For an unborn baseline,
