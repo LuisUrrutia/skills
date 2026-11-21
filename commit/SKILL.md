@@ -96,10 +96,11 @@ staging their unstaged hunks. An isolated index is an option.
 Inspect the final index. Commit that index without a trailing path list:
 `git commit -- <paths>` can capture unstaged content after hunk staging.
 Continue when the index contains the complete boundary alone and excluded work
-remains recoverable in its original state. For a clear boundary, stage it, print
-`git diff --cached --stat` and run the step 4 check in one shell call, chained with
-`&&` so the check runs only after staging succeeds. When the printed index differs
-from the boundary, correct it and run the check again.
+remains recoverable in its original state. When the boundary is whole paths and
+the index held nothing else, stage it, print `git diff --cached --stat` and run the
+step 4 check in one shell call, chained with `&&` so the check runs only after
+staging succeeds. After hunk staging or with other index entries, read the staged
+patch before running the check.
 
 ### 4. Validate the index
 
@@ -162,17 +163,27 @@ staging and validation, using `git commit -F <file>` for any body or multiline
 message; `-m <subject>` is only for a subject alone. Run hooks; never bypass them
 with `--no-verify`.
 
-Record that state, commit and run the post-attempt inspection below in one shell
-call. Print the commit's exit status, because the inspection commands after it
-succeed either way. The index tree recorded first must equal the new commit's tree:
+Record that state, commit and run the first post-attempt checks in one shell call.
+The index tree and a hash of the unstaged diff stand for the staged and unstaged
+patches; the commit runs only when both were recorded, and its exit status is
+printed because the commands after it succeed either way:
 
 ```sh
-base=$(git rev-parse HEAD); echo "baseline $base index-tree $(git write-tree)"
+set -o pipefail; ref=$(git symbolic-ref -q HEAD); base=$(git rev-parse --verify -q HEAD); tree=$(git write-tree) &&
+  unstaged=$(git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --submodule=diff --binary | git hash-object --stdin) &&
+  echo "baseline ${ref:-detached} ${base:-unborn} tree $tree unstaged $unstaged" &&
+  git --no-optional-locks status --short && [ "$(git symbolic-ref -q HEAD)" = "$ref" ] &&
+  git commit -F <file>; echo "commit exit $?"
+git symbolic-ref -q HEAD; git log -1 --no-show-signature --format='%H %P %T%n%B' --stat
+unstaged=$(git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --submodule=diff --binary | git hash-object --stdin) &&
+  echo "unstaged $unstaged" || echo "unstaged hash failed"
 git status --short; git diff --cached --stat
-git commit -F <file>; echo "commit exit $?"
-git log -1 --format='%H %P %T%n%B' --stat; git status --short
-git diff "$base" --stat; git diff --cached --stat; git diff --stat
 ```
+
+A clean attempt shows exit 0, the baseline branch, the recorded tree as the
+commit's tree, the baseline as its only parent, the same unstaged hash and nothing
+staged. Otherwise read the
+full staged and unstaged diffs before the hooks reference decides.
 
 After every attempt inspect `HEAD`, its parents, full message, stat, diff from the
 baseline, short status, and staged/unstaged boundary diffs. For an unborn baseline,
