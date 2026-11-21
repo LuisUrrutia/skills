@@ -54,7 +54,9 @@ belong to their authorized workflow.
 ### 1. Choose the boundary
 
 Establish `HEAD` (or an unborn branch), branch, worktree/index state, recent message
-style and changed paths:
+style and changed paths in one shell call. Each tool call rereads the whole
+conversation, so combine independent commands; when the changed set is small, add
+the step 2 diffs to the same call:
 
 ```sh
 git rev-parse HEAD
@@ -94,7 +96,8 @@ staging their unstaged hunks. An isolated index is an option.
 Inspect the final index. Commit that index without a trailing path list:
 `git commit -- <paths>` can capture unstaged content after hunk staging.
 Continue when the index contains the complete boundary alone and excluded work
-remains recoverable in its original state.
+remains recoverable in its original state. For a clear boundary, stage it and run
+the step 4 check in one shell call.
 
 ### 4. Validate the index
 
@@ -154,7 +157,9 @@ Immediately before each commit attempt, record exact `HEAD`, short status, inten
 message and staged diff. Keep the boundary fixed through retries. Commit after
 staging and validation, using `git commit -F <file>` for any body or multiline
 message; `-m <subject>` is only for a subject alone. Run hooks; never bypass them
-with `--no-verify`.
+with `--no-verify`. Write the message file, commit and run the post-attempt
+inspection below in one shell call, for example
+`git commit -F <file>; git log -1 --format='%H %P%n%B' --stat; git status --short`.
 
 After every attempt inspect `HEAD`, its parents, full message, stat, diff from the
 baseline, short status, and staged/unstaged boundary diffs. For an unborn baseline,

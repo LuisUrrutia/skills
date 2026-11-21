@@ -19,6 +19,16 @@ rule = "The skill uses the existing checkout and branch. Committing never starts
 reason = "Routine commit publication does not rewrite remote history."
 where = ["SKILL.md#commit", "SKILL.md#modes", "SKILL.md#7-publish-when-authorized", "references/publication.md"]
 
+[[invariants]]
+rule = "Independent Git commands run together in one shell call: the initial state with small diffs, staging with its check for a clear boundary, and the commit with its post-attempt inspection. Commands whose output decides the next action stay separate."
+reason = "User decision on 2026-11-21. Each tool call makes the host reread the whole conversation, and that rereading is most of the cost of a run, so fewer calls cost less."
+where = ["SKILL.md#1-choose-the-boundary", "SKILL.md#3-stage-intentionally", "SKILL.md#6-commit-amend-or-propose"]
+
+[[invariants]]
+rule = "The agent that runs the skill writes the commit message itself; the skill does not hand message drafting to a cheaper model, a subagent or another CLI."
+reason = "User decision on 2026-11-21. A drafting model needs the staged diff again in its own context, and the agent still checks and usually rewrites the draft, so the hand-off adds tokens and time without removing a turn of the main agent."
+where = ["SKILL.md#5-generate-the-message"]
+
 [[sources]]
 id = "addy-git"
 author = "Addy Osmani"
