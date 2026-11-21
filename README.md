@@ -621,6 +621,7 @@ Create atomic Conventional Commits that a human can understand and review.
 - Preserves unrelated staged and unstaged work, including partial-file boundaries
 - Grounds the message in the verified index and supplied motivation
 - Verifies the actual commit, parent, message and residual work after hooks run
+- Combines independent Git commands into one shell call, so a run takes fewer agent turns
 - Publishes only within existing authorization and hands PR presentation to `pr`
 
 ### issue-workflow
