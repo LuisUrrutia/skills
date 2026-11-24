@@ -49,6 +49,42 @@ size alone requires no approval. Treat existing staged entries as likely intent,
 including them only when coherent with the request. Branch-history rewrites
 belong to their authorized workflow.
 
+## Fast path
+
+In Commit or Commit-and-push mode, when a boundary is whole files with one
+purpose and none meets a condition above, skip steps 1-6 for it. Read its staged
+and unstaged diffs first unless this conversation already shows them; the
+script commits every named file as it is on disk. Write the message by the step
+5 rules, then run:
+
+```sh
+<this skill's directory>/scripts/commit.sh [--check "<narrowest check>"] <paths> <<'EOF'
+<message>
+EOF
+```
+
+Give the narrowest read-only check covering the boundary, or report why none
+exists. The script refuses a detached `HEAD`, an operation in progress, index
+entries outside the paths and a path with both staged and unstaged changes. It
+refuses `main` or `master` unless `COMMIT_ALLOW_MAIN=1` records that the user
+wants the commit there, and subjects outside the default Conventional Commit
+types. It verifies the branch, sole parent, tree, message and unstaged work.
+`--staged` instead commits the whole index the user prepared, when all of it fits
+the request.
+
+Exit 0 means committed; report its line and the untracked files it lists as
+new or changed by the check, then continue at step 7. Exit 7 means a hook failed the attempt and changed only
+files inside the paths, which are unstaged again; run the same command once
+more. Exit 8 means a commit, a branch or `HEAD` move, or a change to other work
+happened: do not retry, push or continue with the workflow below; report the
+printed state and inspect it under
+[hooks and amend](references/hooks-and-amend.md). Exit 9 means the attempt
+failed without a clear hook edit to the named files: inspect it under the same
+reference before any other commit attempt. Any other exit and boundaries that
+need part of a file, an amendment or a decision from the user go through the
+workflow below. Run several boundaries in sequence only while each one exits
+0.
+
 ## Workflow
 
 ### 1. Choose the boundary

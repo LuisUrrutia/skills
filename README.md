@@ -621,7 +621,8 @@ Create atomic Conventional Commits that a human can understand and review.
 - Preserves unrelated staged and unstaged work, including partial-file boundaries
 - Grounds the message in the verified index and supplied motivation
 - Verifies the actual commit, parent, message and residual work after hooks run
-- Combines independent Git commands into one shell call
+- Commits whole-file boundaries through one script call that stages, checks, commits and verifies
+- Combines independent Git commands into one shell call on the full workflow
 - Publishes only within existing authorization and hands PR presentation to `pr`
 
 ### issue-workflow
