@@ -1,8 +1,8 @@
 # Cadence
 
 Read when starting or resuming the follow-up, and when a tick ends. Report a
-recurring blocker, such as an incomplete review, an uncertain write or a thread
-waiting on the user, once per change, not on every tick.
+recurring blocker, such as an incomplete review or a clean review whose approval
+was refused, once per change, not on every tick.
 
 ## T3 Code watch
 
@@ -12,25 +12,23 @@ below instead. A triage thread's wake follows that file. Any other wake runs one
 `pr-review-followup` tick; reread this skill first if it is no longer in context.
 
 - When a tick ends waiting, no watch is on and no triage thread takes it, arm it
-  right after the tick's final read and end the turn. End that report with the PR URL, reviewer, state file
-  path and what each wake runs, and say that a comment posted after that read,
-  and the events below, wait for another wake or invocation.
+  right after the tick's final read and end the turn. End that report with the
+  PR URL, reviewer, state file path and what each wake runs, and say that the
+  events below wait for another wake or invocation.
 - It wakes on others' comments and reviews, check results, a push without checks,
-  conflicts and closure. It never wakes on a thread resolved without a comment or
-  push, a base change, a merge, comments by the account T3 Code reads with, or
-  time passing. Each tick rechecks them; a merge ends the watch silently, so
-  report it when next invoked.
+  conflicts and closure. It never wakes on a base change, a merge or time
+  passing. Each tick rechecks the head, base and PR state; a merge ends the watch
+  silently, so report it when next invoked.
 - A watched thread stays out of the user's inbox, so unwatch before reporting a
   tick that ends for the user: approval, `done`, a closed PR, a new blocker that
-  needs the user, such as an incomplete review, the reviewer's unsubmitted review
-  or a thread waiting on the user, or progress that waits only on time or an event
-  the watch never reports, such as retrying a review that failed before recording
-  or clearing an uncertain write. A blocker already reported and unchanged since
-  the user's reply ends the tick waiting instead.
+  needs the user, such as an incomplete review or a clean review whose approval
+  was refused (`clean_unapproved`), or progress that waits only on time or an
+  event the watch never reports, such as retrying a review that failed before
+  recording. A blocker already reported and unchanged since the user's reply
+  ends the tick waiting instead.
 - If arming fails, report why and schedule ticks as below.
-- Its comment-only stop is a loop guard: find the cause, such as a bot answering
-  each reply or, when T3 Code reads with another account, the reviewer's own
-  replies, before re-arming. After a stop for read failures, re-arm once reads
+- Its comment-only stop is a loop guard: find the cause, such as a bot
+  commenting on every event, before re-arming. After a stop for read failures, re-arm once reads
   work.
 - A delegated child does not arm it; it returns its tick result to its parent.
 
@@ -53,8 +51,7 @@ the helper's `triage` first and ends in one line when it reports `quiet`; it
 still runs on the scheduling thread's model.
 
 A full review can outlast one interval. A tick that finds a review in progress on
-the current head skips the review step and still settles threads; it does not
-start a second review.
+the current head does not start a second review.
 
 Delete the schedule after a verified approval, a merged or closed PR, or `done`.
 A recurring blocker keeps the schedule running.

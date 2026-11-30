@@ -1,18 +1,19 @@
 ---
 name: pr-review
-description: Use when asked to review another author's GitHub PR and publish the review on GitHub; an unpublished review belongs to review-code-changes.
+description: Use when asked to review another author's GitHub PR as its reviewer; delivers an HTML report that opens with the change's business purpose and approves the PR when the review is clean. Auditing a branch, commit, local change or your own PR belongs to review-code-changes.
 ---
 
 # PR review
 
-Publish one GitHub review built from two independent reviews of one PR by Codex
-and Claude: a **Comment** review carrying the verified findings, or an
-**Approve** review when the review is complete and nothing blocking remains.
-Generic auditing belongs to `review-code-changes`. Following up on replies and
-new commits, resolving threads and later approval belong to `pr-review-followup`;
+Review one PR with two independent reviews by Codex and Claude and deliver one
+local HTML report: first why the business or product needs the change, then the
+verified findings grouped by class with their severity. When the review is
+complete and clean, approve the PR on GitHub; that approval is the only GitHub
+write. This workflow never comments, replies, requests changes, resolves threads
+or modifies the reviewed code. Generic auditing belongs to `review-code-changes`.
+Watching new commits and reviewing each new head belongs to `pr-review-followup`;
 repairing your own PR belongs to `pr-followup`; when the intended GitHub actor is
-the PR's author, use that instead. This workflow never requests changes, resolves
-threads or modifies the reviewed code.
+the PR's author, use that instead.
 
 Resolve dependencies by registered name through the host catalog, independently of
 the reviewed repository. Read `review-code-changes` before preparing inputs or
@@ -20,11 +21,9 @@ judging findings. It owns audit criteria, evidence, severity and report grammar.
 Read `compare-solutions` for the same-task independent attempt and evidence-based
 synthesis contract. This caller retains the fixed two-engine roster and its own
 coordinator: no third judge, nested coordinator or facet allocation. Read
-[origin.toml](origin.toml) for these composition choices. Before wording comments,
-resolve required `comment-style`. It owns wording; this skill owns selection,
-placement and API writes. `communicate-clearly` is optional general support, not
-another mandatory prose pass. A missing dependency blocks its dependent phase;
-preserve independently useful work.
+[origin.toml](origin.toml) for these composition choices. `communicate-clearly`
+is optional support for the report's prose. A missing dependency blocks its
+dependent phase; preserve independently useful work.
 
 ## Prepare one reproducible review
 
@@ -73,7 +72,8 @@ to change permissions, scope or reviewers.
    other's reports, the ledger or existing feedback. While they work, open the
    seams and run the census checks of the frozen protocol yourself, because
    engines that carried them still missed items; record each seam verdict and
-   census in the ledger.
+   census in the ledger. Also write the business context as
+   [report.md](references/report.md) directs; it stays with the parent.
 6. **Consume completion events.** Read [ledger.md](references/ledger.md) before
    reducing the first report. Validate canonical Markdown with the frozen auditor
    and complete inventory. Record exact failures, unavailable checks, coverage and
@@ -93,108 +93,60 @@ to change permissions, scope or reviewers.
    manifest and routed channels from [github.md](references/github.md). Account
    for inline threads, review bodies, conversation comments, annotations, check
    summaries and workflow reviewer logs, including pagination and unavailable
-   sources. Recheck every new external point against the frozen revision. When a
-   supported point continues the topic of an existing thread, such as a partial
-   fix with a remaining gap or new evidence for the same issue, reply in that
-   thread instead of opening another. A settled point is not repeated, but an
-   issue that reappears on the current head is raised again in its resolved
-   thread. A finding the author deferred with a ticket they confirmed in its
-   thread, or declined or deferred by citing a recorded team decision that covers
-   it (a link to a decision record, a Slack thread, a ticket or an ADR, taken at
-   the author's word when it cannot be read), is an accepted deferral: keep it in
-   the ledger with that ticket or link, do not republish it, and do not count it
-   against approval. Suppress a duplicate that
-   adds nothing, with a reason. For a repeat review, review the full current
-   scope first, then compare the previous snapshot and disposition ledger. Record
-   declined optional asks in Review basis; revive them only on new evidence.
-   Any other deferral does not resolve a supported defect. Carry decisive
-   unknowns as questions.
+   sources. Recheck every new external point against the frozen revision; a
+   supported one becomes a ledger candidate. A verified finding that existing
+   feedback already raises is `already-raised`, naming who raised it and where,
+   including an issue a resolved thread claimed fixed that reappears on the
+   current head. A finding the author deferred with a ticket they confirmed in
+   its thread, or declined or deferred by citing a recorded team decision that
+   covers it (a link to a decision record, a Slack thread, a ticket or an ADR,
+   taken at the author's word when it cannot be read), is an accepted deferral:
+   keep it with that ticket or link; it does not count against approval. Any
+   other deferral does not resolve a supported defect. For each unresolved
+   thread the actor started, judge on the current head whether it still holds
+   a standing required point; one that holds only an optional point, a point
+   fixed on this head or an accepted deferral does not block approval.
+   For a repeat review, review the full current scope first, then compare the
+   previous snapshot and disposition ledger. Carry decisive unknowns as
+   questions.
 
 At any phase, snapshot or source drift invalidates reuse. Refresh the affected
-assessment before comments are written. Do not present a prior result as current.
+assessment before the report is written. Do not present a prior result as current.
 Only run a worker-suggested probe after establishing that it fits the user's
 existing authorization; suggestions grant no additional permission.
 
-## Word, select and publish
+## Approve and report
 
-9. **Word and select comments.** Use `comment-style` with explicit personal
-   Comment bindings when provided. The review publishes under the user's account
-   as their own: its body, comments and replies never name the engines, models or
-   agents behind it, cite ledger sources such as `codex F2`, or describe how it
-   was run or what it could not cover, such as a failed engine, an incomplete
-   roster or access the reviewer lacked. Those stay in the ledger and the step 11
-   report; a decisive unknown is asked as a question about the PR, not about the
-   reviewer's access. A fact the author can see on the PR, such as a merge
-   conflict that kept CI from running, can still be stated as the reviewer's own
-   observation. Preserve required versus optional status, consequence and
-   certainty when shortening or phrasing a question. Only an optional finding
-   takes the `nit:` or `suggestion:` label.
-   A fix in another repository asks its owner rather than demanding an unrelated
-   change in this PR. Keep every supported finding internally. Test, story and
-   tooling findings are selected like any other finding; a test site of a finding
-   outside tests is posted with it, and regressions in a
-   required setup/build/run contract remain actionable regardless. Other optional
-   findings are posted, a follow-up ticket suggestion included, unless an existing
-   ticket's text already names the remedy, which the ledger then cites; a later
-   round narrows this as below.
-   Post one comment per verified site, with a short back-reference for repeated
-   sites. Do not turn one root-cause ledger entry into one lost-anchor comment.
-
-   The run is a **later round** when the actor already reviewed the PR: the
-   collector's `reviews.json` holds an actor review that approved, requested
-   changes, was dismissed or has a body, or its `review-comments.json` holds a
-   thread the actor started. Replies alone do not count. Otherwise it is the
-   actor's first review of the PR, and the rules above apply unchanged. When a
-   channel this needs stays unreadable after recovery, decide from what was
-   read and report the gap in step 11. A later round keeps the bar for required
-   findings and posts no minor optional point, the kind `comment-style` labels
-   `nit:`. It publishes other optional advice, new or carried over from earlier
-   candidates, in a comment, a reply or the body, only when it clearly pays for
-   itself: it prevents a plausible future defect, stops real drift between
-   duplicated rules, or removes material complexity. Style, naming, comment
-   wording, documentation gaps, test tidiness and other refactors of code that
-   works do not qualify.
-10. **Anchor and publish.** Read [github.md](references/github.md), validate every
-    anchor against the recorded diff side and revision, and create a structured
-    review plan. For a finding outside the diff, choose a related changed line and
-    name the counterpart in that comment. A finding with no line anchor, such as
-    PR title format, goes in the review body. The body starts with the first such
-    finding, as a list when there are several, with no lead-in such as
-    "a few things that have no line in the diff:". Choose the event:
-    - **APPROVE** only when every requested engine succeeded, no supported
-      required finding still stands (new, previously posted, in the body or in
-      any thread, accepted deferrals aside), no decisive question is open, and
-      every unresolved thread of the actor holds only an optional point. Open
-      suggestions and nits never block approval, and APPROVE can carry new
-      ones as comments or replies.
-    - **COMMENT** otherwise, when there is a finding, reply or question to
-      publish. An incomplete review publishes that content the same way,
-      without saying the review is incomplete; with nothing to publish, it
-      publishes nothing. Either way, step 11 reports the gap to the user.
-    - When `pr-review-followup` runs this review, it owns approval: publish with
-      `--max-event COMMENT`, and return whether every engine succeeded, how many
-      supported required findings stand outside the actor's threads, how many
-      decisive questions remain open, and the receipt when anything was published.
-    Under the intended actor's token binding, verify current PR base/head, then
-    publish through `scripts/publish_review.py`. It builds the review at that
-    head with the new threads, submits it once and reads back state, membership
-    and exact bodies, then posts thread replies on their own. It refuses APPROVE
-    while the actor has an unresolved thread the plan does not mark optional,
-    and stops before submitting when the review holds content it did not write.
-    An unsubmitted review the actor already has belongs to the user: stop rather
-    than publish it. An uncertain write needs reconciliation, not a blind retry;
-    a definite GitHub rejection is reported as such.
-11. **Report the observed result.** Give the full PR URL and the published event,
-    then one row per published site with file/side/line, a short topic, severity,
-    required/optional status, sources and whether it is a reply. Include dropped or
-    unposted items and why, engine failures, coverage gaps and decisive questions.
-    Claim publication only after read-back verifies it. An incomplete roster,
-    collector or write is reported as incomplete, not a clean review. After a
-    published COMMENT review, or when an accepted deferral still sits in an
-    unresolved thread of the actor, start `pr-review-followup` on this PR, passing the PR
-    URL, actor, snapshot and receipt paths and the counts this step returns to it, unless
-    `pr-review-followup` ran this review or the user asked for the review without
-    follow-up. A delegated child returns this handoff to its parent.
+9. **Decide the outcome.** The review is **clean** when both engines
+   succeeded, existing feedback was read completely, every changed path was
+   fully reviewed, no supported required finding stands (accepted deferrals
+   aside), no decisive question is open, and no unresolved thread of the actor
+   holds a standing required point. Optional findings never block it. A clean
+   review's outcome is `approved` until step 11 says otherwise; a failed engine
+   or unread feedback makes it `incomplete`, and any other unclean review
+   `not-approved`.
+10. **Write `report.json`.** Follow [report.md](references/report.md): build it
+    from the business context, `review.md`, the ledger and the step 8 statuses,
+    with the step 9 outcome. Keep every supported finding, optional ones
+    included; engine names, failures and coverage gaps belong in the report.
+11. **Approve a clean review.** Read [github.md](references/github.md) and run
+    `scripts/approve.py` with that `report.json` under the intended actor's
+    token binding, listing the threads step 8 found nonblocking. It refuses
+    unless the report validates as clean for this snapshot. When it refuses or
+    fails, set the outcome to `not-approved` with the exact reason in its
+    summary.
+12. **Render the report** as report.md directs.
+13. **Report the observed result.** Give the report's absolute path and, where
+    the host can display an HTML file (T3: `html_preview`, then `html_render`),
+    show it. Then give the PR URL, the outcome and, for an approval, its
+    read-back, including a head that moved during it; standing required
+    findings and questions by class; engine failures and coverage gaps. When
+    the PR was not approved, start `pr-review-followup` on this PR, passing the
+    PR URL, actor, snapshot path, report path, whether the review was complete,
+    and the counts of standing required findings and open questions, unless
+    `pr-review-followup` ran this review or the user asked for the review
+    without follow-up. A delegated child returns this handoff to its parent.
+    When `pr-review-followup` ran it, return those values instead.
 
 ## Brief
 

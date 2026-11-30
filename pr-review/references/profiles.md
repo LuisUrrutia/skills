@@ -5,8 +5,8 @@ checkout's `gh repo view` may identify a different repository. Capture the PR
 metadata first, then resolve the target's private profile as `review-code-changes`
 directs.
 
-Beyond what that review reads, use the matched profile's Comment bindings for
-wording and Author names for the conversation title.
+Beyond what that review reads, use the matched profile's Author names for the
+conversation title and its Tracker access for the business context.
 
 A profile's Rules name the guides to pass through `--rules`. The brief records
 every passed file's authority class from the auditor protocol, the paths it

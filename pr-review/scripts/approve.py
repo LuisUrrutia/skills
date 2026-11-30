@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Approve the frozen PR head on GitHub as the intended actor when report.json shows a clean review; pr-review's only write."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from render_report import ReportError, approval_blockers, validate
+from snapshot import SnapshotError, verify
+
+
+class ApproveError(RuntimeError):
+    pass
+
+
+class RejectedError(ApproveError):
+    """GitHub definitely refused the request (HTTP 4xx); nothing was written."""
+
+
+class GitHub:
+    def __init__(self, host: str):
+        # gh reads GH_TOKEN only for github.com and *.ghe.com; Enterprise Server hosts read GH_ENTERPRISE_TOKEN.
+        variable = "GH_TOKEN" if host == "github.com" or host.endswith(".ghe.com") else "GH_ENTERPRISE_TOKEN"
+        if not os.environ.get(variable):
+            raise ApproveError(f"no {variable} for {host}: bind the intended actor's token for this command "
+                               "instead of using or switching the active gh account")
+        self.host = host
+
+    def call(self, endpoint: str, payload: dict | None = None, paginate: bool = False):
+        command = ["gh", "api", "--hostname", self.host, endpoint]
+        if payload is not None:
+            command += ["--input", "-"]
+        if paginate:
+            command += ["--paginate", "--slurp"]
+        result = subprocess.run(command, input=json.dumps(payload) if payload is not None else "",
+                                capture_output=True, text=True, timeout=120,
+                                env={**os.environ, "GH_PROMPT_DISABLED": "1"})
+        if result.returncode:
+            if re.search(r"HTTP 4\d\d", result.stderr):
+                raise RejectedError(f"GitHub rejected the request: {result.stderr.strip()}")
+            raise ApproveError(f"GitHub request failed: {result.stderr.strip()}")
+        value = json.loads(result.stdout)
+        if isinstance(value, dict) and value.get("errors"):
+            raise ApproveError(f"GraphQL errors: {value['errors']}")
+        if paginate:
+            if not isinstance(value, list) or any(not isinstance(page, list) for page in value):
+                raise ApproveError("expected paginated review arrays")
+            return [item for page in value for item in page]
+        return value
+
+
+OWN_THREADS = """query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){
+  reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved comments(first:1){nodes{author{login}}}}}}}}"""
+
+
+def save(path: Path, state: dict) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, indent=2) + "\n")
+    temporary.replace(path)
+
+
+def check_report(report: dict, manifest: dict) -> None:
+    """The report must describe this frozen review and show it clean before anything is written."""
+    validate(report)
+    target, pr = manifest["target"], report["pr"]
+    if (pr["url"].rstrip("/") != target["url"].rstrip("/") or pr["head_sha"] != target["head"]
+            or pr["merge_base_sha"] != manifest["merge_base"]):
+        raise ApproveError("report.json describes another PR, head or merge-base than the snapshot")
+    if blockers := approval_blockers(report):
+        raise ApproveError(f"the review is not clean: {'; '.join(blockers)}")
+
+
+def approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblocking_threads: list[str],
+            api=None) -> dict:
+    receipt = receipt.resolve()
+    with receipt.with_name(receipt.name + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ApproveError("another approval run owns this receipt; let it finish") from error
+        return _approve(snapshot, actor, receipt, report, nonblocking_threads, api)
+
+
+def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblocking_threads: list[str], api) -> dict:
+    manifest = verify(snapshot)
+    target = manifest["target"]
+    check_report(json.loads(report.read_text()), manifest)
+    api = api or GitHub(target["host"])
+    prefix = f"repos/{target['repository']}/pulls/{target['number']}"
+    identity = {"target": target, "actor": actor}
+    state = json.loads(receipt.read_text()) if receipt.exists() else {"identity": identity}
+    if state.get("identity") != identity:
+        raise ApproveError("receipt belongs to a different actor, target or head")
+    if state.get("pending_operation"):
+        raise ApproveError("previous approval outcome is uncertain; read back the actor's reviews before retrying")
+    if state.get("status") == "APPROVED":
+        return state
+
+    login = api.call("user").get("login")
+    if login != actor:
+        raise ApproveError(f"gh authenticates as {login!r}, not the intended actor {actor!r}; "
+                           "bind the actor's token instead of switching the active gh account")
+
+    def preflight() -> None:
+        verify(snapshot)
+        current = api.call(prefix)
+        if current.get("user", {}).get("login") == actor:
+            raise ApproveError("the actor authored this PR; follow it with pr-followup instead")
+        if current.get("state") != "open":
+            raise ApproveError(f"the PR is {current.get('state')}; nothing to approve")
+        if current.get("base", {}).get("ref") != target["base_name"]:
+            raise ApproveError("PR base branch changed since the snapshot; review again before approving")
+        if current.get("head", {}).get("sha") != target["head"]:
+            raise ApproveError("PR head moved since the snapshot; review the new head before approving")
+        base = current.get("base", {}).get("sha")
+        if base != target["base"]:
+            compare = api.call(f"repos/{target['repository']}/compare/{base}...{target['head']}")
+            if compare.get("merge_base_commit", {}).get("sha") != manifest["merge_base"]:
+                raise ApproveError("PR base drifted; review again before approving")
+        reviews = [r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
+                   if r.get("user", {}).get("login") == actor]
+        if any(r.get("state") == "PENDING" for r in reviews):
+            raise ApproveError("the actor has an unsubmitted review; it belongs to the user, so approving would submit it")
+        owner, name = target["repository"].split("/")
+        threads = api.call("graphql", {"query": OWN_THREADS, "variables": {
+            "owner": owner, "repo": name, "number": target["number"]}})["data"]["repository"]["pullRequest"]["reviewThreads"]
+        if threads["pageInfo"]["hasNextPage"]:
+            raise ApproveError("the PR has more than 100 review threads; refusing to approve on a partial view")
+        blocking = [node["id"] for node in threads["nodes"]
+                    if not node["isResolved"] and node["id"] not in nonblocking_threads and node["comments"]["nodes"]
+                    and (node["comments"]["nodes"][0]["author"] or {}).get("login") == actor]
+        if blocking:
+            raise ApproveError(f"the actor's unresolved threads {blocking} still hold a required point; "
+                               "the user decides whether to resolve them")
+        return reviews
+
+    reviews = preflight()
+    review = next((r for r in reviews if r.get("state") == "APPROVED" and r.get("commit_id") == target["head"]), None)
+    if review is None:
+        state["pending_operation"] = "approve"
+        save(receipt, state)
+        try:
+            created = api.call(prefix + "/reviews", {"commit_id": target["head"], "event": "APPROVE"})
+            review = api.call(prefix + f"/reviews/{created['id']}")
+        except RejectedError:
+            state.pop("pending_operation", None)
+            save(receipt, state)
+            raise
+        except ApproveError:
+            # A lost response is settled by the actor's reviews; the marker stays only when that read fails too.
+            review = next((r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
+                           if r.get("user", {}).get("login") == actor and r.get("state") == "APPROVED"
+                           and r.get("commit_id") == target["head"]), None)
+            if review is None:
+                state.pop("pending_operation", None)
+                save(receipt, state)
+                raise
+        if (review.get("state") != "APPROVED" or review.get("commit_id") != target["head"]
+                or review.get("user", {}).get("login") != actor or (review.get("body") or "")):
+            raise ApproveError("approval did not read back as the actor's bodiless APPROVED review at the frozen head")
+    state.pop("pending_operation", None)
+    if api.call(prefix).get("head", {}).get("sha") != target["head"]:
+        state["head_moved_after_approval"] = True
+    state.update(status="APPROVED", review_id=review["id"], approved_at=datetime.now(timezone.utc).isoformat())
+    save(receipt, state)
+    return state
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ("snapshot", "receipt"):
+        parser.add_argument("--" + flag, required=True, type=Path)
+    parser.add_argument("--actor", required=True)
+    parser.add_argument("--report", required=True, type=Path, help="the report.json that shows the review clean")
+    parser.add_argument("--nonblocking-thread", action="append", default=[],
+                        help="an unresolved thread of the actor that holds no standing required point; repeatable")
+    args = parser.parse_args()
+    try:
+        state = approve(args.snapshot.resolve(), args.actor, args.receipt, args.report.resolve(),
+                        args.nonblocking_thread)
+        print(json.dumps({key: state[key] for key in ("status", "review_id", "head_moved_after_approval") if key in state}))
+        return 0
+    except (ApproveError, ReportError, SnapshotError, OSError, ValueError, KeyError, TypeError,
+            subprocess.TimeoutExpired) as error:
+        print(f"approval stopped: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

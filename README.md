@@ -531,51 +531,45 @@ review-audit skill; it preserves a read-only review phase and local reports.
 ### pr-review
 
 Review another author's GitHub PR with independent Codex and Claude attempts
-over the same frozen scope, then publish one review: Comment with the
-verified findings, or Approve when the review is complete and nothing blocking
-remains.
+over the same frozen scope, and deliver one local HTML report. The report opens
+with why the business or product needs the change, drawn from the ticket, its
+parent epic and linked product documents, with each point marked as stated by a
+source or inferred; then it groups the verified findings by class with their
+severity, required or optional action and whether existing feedback already
+raised it, followed by open questions and the review basis.
 
-**Triggers:** `$pr-review <url>` or a request to review and publish on a PR you were asked to review; an unpublished review belongs to `review-code-changes`.
+**Triggers:** `$pr-review <url>` or a request to review a PR you were asked to review; auditing a branch, commit, local change or your own PR belongs to `review-code-changes`.
 
-Uses `review-code-changes` for the audit protocol, `compare-solutions` for independent
-attempts and `comment-style` for wording. The parent verifies findings, checks
-cross-repository seams and reconciles existing feedback, continuing a same-topic
-point in its existing thread. It never requests changes, never submits a review
-the user started, and approves only when no required finding or required
-reviewer thread remains open; open suggestions and nits never block approval.
-Your first review of a PR also posts nits and suggestions; later rounds keep the
-required bar but post no nits and only suggestions that clearly pay for
-themselves.
-Read-only review controls, bounded retries and exact actor/head
-binding remain part of the workflow. Where the host can rename a conversation
+Uses `review-code-changes` for the audit protocol and `compare-solutions` for
+independent attempts. The parent verifies findings, checks cross-repository
+seams and marks findings that existing feedback already raised or that the
+author deferred with a confirmed ticket or team decision. Its only GitHub write
+is an approval: when both engines succeeded, feedback and every changed path
+were fully read, no required finding or decisive question stands and none of
+your unresolved threads holds a standing required point, it approves the frozen
+head, a gate its helper enforces before writing; it never comments, replies, requests changes or
+submits a review the user started. Where the host can rename a conversation
 dedicated to one review, as in T3 Code, it titles it
 `[REVIEW] #<number> <ticket> <author>`, with `NO_TICKET` when no subject ticket
-is found in any tracker. After a published Comment review it starts
+is found in any tracker. When the PR is not approved it starts
 `pr-review-followup` unless you ask for the review without follow-up.
 
-This replaces `pr-review-draft`, which left a pending review for the user to
-submit. Update installed links and explicit invocations to `pr-review`; no alias
-package is included. Private repository profiles are resolved by
-`review-code-changes`.
+Reports are kept per head under `$HOME/Reviews` unless you name another directory.
+Private repository profiles are resolved by `review-code-changes`.
 
 ### pr-review-followup
 
-Follow a PR you reviewed until your required threads are settled and it is
-approved.
+Keep a PR you reviewed covered until it is approved, merged or closed.
 
-**Triggers:** starts after `pr-review` publishes a Comment review unless you ask for the review without follow-up, or when you ask to follow up a PR you reviewed. A status question gets only the current state.
+**Triggers:** starts after `pr-review` leaves a PR unapproved unless you ask for the review without follow-up, or when you ask to follow up a PR you reviewed. A status question gets only the current state.
 
 In T3 Code, a follow-up thread on the newest Luna model, or Claude Haiku without
 Codex, watches the PR and hands each change that needs judgment to the model
 that started the follow-up; elsewhere it runs every 30 minutes by default. Each
-run re-reviews a new head with `pr-review`, replies
-in your own threads, resolves what the current head, a confirmed ticket or a
-recorded team decision the author cites settles,
-reopens a thread whose finding still stands, and approves only through a gate its
-helper enforces: a complete review of the current head, no standing required
-finding and every required reviewer thread resolved and verified. Open
-suggestions and nits do not block it, and stay with the author after approval.
-Your own PRs belong to `pr-followup`.
+new head or base gets a full `pr-review` run with a new report, and `pr-review`
+approves the head once the review is clean. A clean review whose approval was
+refused, or an incomplete one, comes back to you. The follow-up itself writes
+nothing to GitHub. Your own PRs belong to `pr-followup`.
 
 ### verification-authoring
 

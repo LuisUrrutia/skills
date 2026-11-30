@@ -57,19 +57,19 @@ verdict, unless the route ended the follow-up.
    unwatches and reports the exact message. Then follow its verdict:
    - `quiet`: reply in one line and end the turn; the watch stays on. A quiet
      verdict never delegates.
-   - `stop` or `report`: run `state`, unwatch, and report the reasons, open
-     optional threads and anything `state` shows that needs the user.
+   - `stop` or `report`: run `state`, unwatch, and report the reasons and
+     anything `state` shows that needs the user.
    - `act`: delegate one tick.
 5. Delegate with `delegate_task`: `mode: async`, `role: review`, `isolation:
    shared`, the acting model as `target`, and a task naming the PR URL, the
    reviewer, the user's limits, the state file, the full helper command form,
    the triage reasons, and: "Run one `pr-review-followup` tick from Run one tick
    within those limits. You may use `pr-review`'s T3 child-task transport. Leave
-   the watch to the parent. Return the tick report, the `apply` result, and
-   whether the follow-up ends waiting or for the user; end with
+   the watch to the parent. Return the tick report, the `record` result when it
+   recorded one, and whether the follow-up ends waiting or for the user; end with
    `PR <URL>, head <SHA>, checks and reviews <state>`."
-6. On its completion, relay the tick report. When it ends for the user, failed,
-   or returned no `apply` result, unwatch first and report. Otherwise run
+6. On its completion, relay the tick report. When it ends for the user or failed,
+   unwatch first and report. Otherwise run
    `triage` once more and follow its verdict, which covers events that arrived
    during the tick.
 
@@ -83,5 +83,4 @@ A T3 tool can load late or under another namespace, such as
 `t3-code-direct.delegate_task`: search for it and call it once before reporting
 it absent, and quote the exact error when the call fails.
 
-This thread only routes: it never runs `begin`, `record`, `settle` or `apply`,
-and never writes to GitHub.
+This thread only routes: it never runs `begin`, `record` or `pr-review`.
