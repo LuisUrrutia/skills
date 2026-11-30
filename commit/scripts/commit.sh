@@ -112,10 +112,10 @@ partial_paths() {
 }
 cached_names() { git diff --cached --name-only -z --no-renames --no-relative --no-ext-diff --ignore-submodules=none "$@"; }
 
-# Prints the paths of "changed" and "new T" entries of compare_files, minus the
-# boundary paths; with "tracked", only entries for tracked files.
+# Prints the paths of compare_files entries, minus the boundary paths; with
+# "tracked", only entries for tracked files.
 outside_work() {
-  compare_files "$1" "$2" | awk -v only="${3:-}" '($1 == "changed" && (only == "" || $2 == "T")) || ($1 == "new" && $2 == "T")' \
+  compare_files "$1" "$2" | awk -v only="${3:-}" 'only == "" || $2 == "T"' \
     | sed -E 's/^(changed|new) [TU] //' | grep -vxF -f <(printf '%s\n' "${boundary:-}") || true
 }
 flagged() { git ls-files -v -z "$@" | tr '\0' '\n' | grep -E '^([a-z]|S) ' | cut -c3- || true; }
@@ -248,7 +248,5 @@ if [ ${#problems[@]} -gt 0 ]; then
   exit 8
 fi
 echo "committed $(git log -1 --no-show-signature --format='%h %G? %s')"
-created=$(printf '%s\n' "$delta" | awk '$1 == "new" && $2 == "U" { $1 = $2 = ""; sub(/^  /, ""); print }')
-[ -z "$created" ] || printf '%s\n' "new untracked files after the commit:" "$created"
 git status --short || true
 exit 0

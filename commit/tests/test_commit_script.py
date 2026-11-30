@@ -343,6 +343,24 @@ class CommitScriptTest(unittest.TestCase):
         self.assertEqual(result.returncode, 8)
         self.assertIn("draft.txt", result.stdout)
 
+    def test_hook_that_creates_an_untracked_file_fails_verification(self):
+        self.hook("post-commit", "echo x > scratch.txt")
+        self.fix_pricing()
+
+        result = self.run_script("pricing.py", "tests/test_pricing.py")
+
+        self.assertEqual(result.returncode, 8)
+        self.assertIn("scratch.txt", result.stdout)
+
+    def test_failed_hook_that_creates_an_untracked_file_is_not_retryable(self):
+        self.hook("pre-commit", "echo '    ' >> pricing.py; echo x > scratch.txt; exit 1")
+        self.fix_pricing()
+
+        result = self.run_script("pricing.py")
+
+        self.assertEqual(result.returncode, 9)
+        self.assertIn("scratch.txt", result.stdout)
+
     def test_failed_hook_that_changes_outside_work_is_not_retryable(self):
         self.write("README.md", "# Shop\n\nDraft.\n")
         self.hook("pre-commit", "echo overwritten >> README.md; exit 1")

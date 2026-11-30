@@ -74,7 +74,7 @@ parent, tree, committed paths, message and unstaged work.
 the request.
 
 Exit 0 means committed; report its line and the untracked files it lists as
-new or changed by the check, then continue at step 7. Exit 7 means a hook failed the attempt and changed only
+changed by the check, then continue at step 7. Exit 7 means a hook failed the attempt and changed only
 files inside the paths, which are unstaged again; run the same command once
 more. Exit 8 means a commit, a branch or `HEAD` move, or a change to other work
 happened: do not retry, push or continue with the workflow below; report the
