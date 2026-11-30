@@ -7,6 +7,15 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "commit.sh"
+GIT_LOCATION_VARS = {
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+}
 MESSAGE = "fix(pricing): clamp the discount to 0-100\n\nA discount above 100% gave a negative total.\n"
 
 
@@ -15,8 +24,9 @@ class CommitScriptTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self.tmp.name)
         # Keep the developer's global config, signing included, out of the fixture.
+        # Inherited repository-location variables would point fixture Git at the caller's repository.
         self.env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARS},
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "Test",
@@ -236,6 +246,7 @@ class CommitScriptTest(unittest.TestCase):
         for check, code in (
             ("git switch -q other", 8),
             ("git add README.md", 8),
+            ("echo x > extra.txt && git add extra.txt", 8),
             ("echo y >> README.md", 8),
             ("echo x >> pricing.py", 5),
         ):
@@ -447,6 +458,35 @@ class CommitScriptTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+
+    def test_refuses_a_file_name_with_a_tab(self):
+        self.write("pricing.py\tbackup", "old\n")
+        self.fix_pricing()
+        before = self.git("rev-parse", "HEAD")
+
+        result = self.run_script("pricing.py")
+
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+
+    def test_hook_that_creates_a_file_name_with_a_newline_fails_verification(self):
+        self.hook("post-commit", "echo x > \"$(printf 'notes\\nx')\"")
+        self.fix_pricing()
+
+        result = self.run_script("pricing.py")
+
+        self.assertEqual(result.returncode, 8)
+        self.assertIn("post-commit worktree inventory failed", result.stdout)
+
+    def test_keeps_comment_lines_under_a_strip_cleanup_config(self):
+        self.git("config", "commit.cleanup", "strip")
+        self.fix_pricing()
+        message = "fix(pricing): clamp the discount\n\n# Context\nA discount above 100% gave a negative total.\n"
+
+        result = self.run_script("pricing.py", message=message)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("# Context", self.git("log", "-1", "--format=%B"))
 
 
 if __name__ == "__main__":

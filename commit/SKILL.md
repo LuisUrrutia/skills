@@ -65,10 +65,11 @@ EOF
 
 Give the narrowest read-only check covering the boundary, or report why none
 exists. The script refuses a detached `HEAD`, an operation in progress, index
-entries outside the paths and a path with both staged and unstaged changes. It
-refuses `main` or `master` unless `COMMIT_ALLOW_MAIN=1` records that the user
-wants the commit there, and subjects outside the default Conventional Commit
-types. It verifies the branch, sole parent, tree, message and unstaged work.
+entries outside the paths, a path with both staged and unstaged changes and a
+file name with a tab or newline. It refuses `main` or `master` unless
+`COMMIT_ALLOW_MAIN=1` records that the user wants the commit there, and subjects
+outside the default Conventional Commit types. It verifies the branch, sole
+parent, tree, committed paths, message and unstaged work.
 `--staged` instead commits the whole index the user prepared, when all of it fits
 the request.
 

@@ -69,10 +69,12 @@ snapshot() {
 }
 # One line per dirty tracked or untracked file: fingerprint, T or U, path. A
 # fingerprint covers content and the executable bit; a submodule's covers its
-# HEAD, its uncommitted diff and its untracked names.
+# HEAD, its uncommitted diff and its untracked names. Fails on a name with a tab
+# or newline, which would split a record.
 hash_names() {
   local f h
   while IFS= read -r -d '' f; do
+    case $f in *$'\t'*|*$'\n'*) return 1 ;; esac
     if [ -L "$top/$f" ]; then h="link:$(readlink "$top/$f")"
     elif [ -d "$top/$f" ]; then
       h="dir:$( { git -C "$top/$f" rev-parse HEAD; git -C "$top/$f" diff HEAD --no-ext-diff --no-textconv --binary
@@ -124,7 +126,8 @@ unstage_paths() {
   else git reset -q -- "${lit[@]}"; fi
 }
 
-filesA=$(files) || die 4 "could not record the worktree"
+filesA=$(files) || die 4 "could not record the worktree; a file name with a tab or newline needs the commit skill"
+[ -z "$(cached_names | tr '\n\0' '\t\n' | grep "$(printf '\t')")" ] || die 4 "a staged file name has a tab or newline; use the commit skill"
 if [ $staged -eq 0 ]; then
   lit=() excl=()
   for p in "${paths[@]}"; do lit+=(":(literal)$p"); excl+=(":(literal,exclude)$p"); done
@@ -174,6 +177,8 @@ if [ $has_check -eq 1 ]; then
   # Checks often rewrite generated files that are not ignored, such as bytecode;
   # the commit cannot include them, so a rewrite is reported, not refused.
   o=$(outside_work "$filesB" "$filesC"); [ -z "$o" ] || printf '%s\n' "the check changed untracked files:" "$o"
+  o=$(cached_names | tr '\0' '\n' | grep -vxF -f <(printf '%s\n' "$boundary") || true)
+  [ -z "$o" ] || { git status --short; die 8 "the check staged files outside the commit:" "$o"; }
   after=$(snapshot) || die 5 "could not record the state after the check"
   [ "$after" = "$before" ] || { git status --short; die 5 "the check changed the index or tracked files; nothing committed"; }
   if [ $rc -ne 0 ]; then
@@ -190,7 +195,7 @@ inside0=$(untracked_in) || die 4 "could not list the paths"
 if p=$(identity_problem); then die 8 "before committing: $p"; fi
 read -r tree0 unstaged0 <<<"$before"
 
-printf '%s\n' "$msg" | git commit -q -F -; rc=$?
+printf '%s\n' "$msg" | git commit -q --cleanup=whitespace -F -; rc=$?
 ref1=$(git symbolic-ref -q HEAD || echo detached)
 head1=$(git rev-parse -q --verify HEAD || echo unborn)
 now=$(snapshot) || now="unavailable unavailable"
@@ -229,6 +234,9 @@ if [ "$head0" = unborn ]; then expected_parents=$head1; else expected_parents="$
 [ "$unstaged1" = "$unstaged0" ] || problems+=("tracked unstaged work changed")
 [ "$(git log -1 --no-show-signature --format=%B HEAD | git stripspace)" = "$expected_msg" ] || problems+=("commit message differs from the one given")
 altered=$(outside_work "$files0" "$files1")
+[ "$files1" != unavailable ] || problems+=("the post-commit worktree inventory failed")
+committed=$(git diff-tree -r --root --no-commit-id --name-only -z --no-renames --ignore-submodules=none HEAD | tr '\0' '\n' | sort)
+[ "$committed" = "$(printf '%s\n' "$boundary" | sort)" ] || problems+=("committed paths differ from the boundary")
 for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer; do
   [ ! -e "$(git rev-parse --git-path "$state")" ] || problems+=("$state shows an operation in progress")
 done
@@ -242,4 +250,5 @@ fi
 echo "committed $(git log -1 --no-show-signature --format='%h %G? %s')"
 created=$(printf '%s\n' "$delta" | awk '$1 == "new" && $2 == "U" { $1 = $2 = ""; sub(/^  /, ""); print }')
 [ -z "$created" ] || printf '%s\n' "new untracked files after the commit:" "$created"
-git status --short
+git status --short || true
+exit 0
