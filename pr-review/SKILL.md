@@ -144,7 +144,8 @@ existing authorization; suggestions grant no additional permission.
     show it. Then give the PR URL, the outcome and, for an approval, its
     read-back and any `moved_after_approval`; standing required
     findings and questions by class; engine failures and coverage gaps. When
-    the PR was not approved, start `pr-review-followup` on this PR, passing the
+    the PR was not approved, or `moved_after_approval` is set because the new
+    comparison has no review, start `pr-review-followup` on this PR, passing the
     PR URL, actor, snapshot path, report path, the report's outcome status,
     whether the review was complete and whether it was clean, and the counts of
     standing required findings and open questions, unless
