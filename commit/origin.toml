@@ -19,6 +19,21 @@ rule = "The skill uses the existing checkout and branch. Committing never starts
 reason = "Routine commit publication does not rewrite remote history."
 where = ["SKILL.md#commit", "SKILL.md#modes", "SKILL.md#7-publish-when-authorized", "references/publication.md"]
 
+[[invariants]]
+rule = "Independent Git commands run together in one shell call: the initial state with small diffs, staging with its check for a clear boundary, and the commit with its post-attempt inspection. Commands whose output decides the next action stay separate."
+reason = "User decision on 2026-11-21. Each tool call makes the host reread the whole conversation, and that rereading is most of the cost of a run, so fewer calls cost less."
+where = ["SKILL.md#1-choose-the-boundary", "SKILL.md#3-stage-intentionally", "SKILL.md#6-commit-amend-or-propose"]
+
+[[invariants]]
+rule = "The agent that runs the skill writes the commit message itself; the skill does not hand message drafting to a cheaper model, a subagent or another CLI."
+reason = "User decision on 2026-11-21. A drafting model needs the staged diff again in its own context, and the agent still checks and usually rewrites the draft, so the hand-off adds tokens and time without removing a turn of the main agent."
+where = ["SKILL.md#5-generate-the-message"]
+
+[[invariants]]
+rule = "A Commit or Commit-and-push boundary of whole files that meets no boundary condition commits through `scripts/commit.sh`, which stages, checks, commits and verifies in one call. The script refuses what it cannot verify instead of guessing. It retries only a hook edit to the named files (exit 7). Exit 8, a commit, checkout move or change to other work that failed verification, stops the run; exit 9, any other failed attempt, is inspected under the hooks reference first. Other refusals take the full workflow."
+reason = "User decision on 2026-11-24. Mechanical Git steps cost a full conversation reread for each agent call. In fixture trials an earlier script with the skill loaded took 5.7 agent turns against 8.3 for the skill before these changes, and 5.0 when a standing rule called it without loading the skill, with every commit correct. A review then found cases where that script could commit outside the named paths or onto a protected branch and still report success, so the committed script adds the refusals above."
+where = ["SKILL.md#fast-path", "scripts/commit.sh", "tests/test_commit_script.py"]
+
 [[sources]]
 id = "addy-git"
 author = "Addy Osmani"

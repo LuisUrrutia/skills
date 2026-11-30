@@ -49,12 +49,51 @@ size alone requires no approval. Treat existing staged entries as likely intent,
 including them only when coherent with the request. Branch-history rewrites
 belong to their authorized workflow.
 
+## Fast path
+
+In Commit or Commit-and-push mode, when a boundary is whole files with one
+purpose and none meets a condition above, skip steps 1-6 for it. Read its staged
+and unstaged diffs first unless this conversation already shows them; the
+script commits every named file as it is on disk. Write the message by the step
+5 rules, then run:
+
+```sh
+<this skill's directory>/scripts/commit.sh [--check "<narrowest check>"] <paths> <<'EOF'
+<message>
+EOF
+```
+
+Give the narrowest read-only check covering the boundary, or report why none
+exists. The script refuses a detached `HEAD`, an operation in progress, index
+entries outside the paths, a path with both staged and unstaged changes and a
+file name with a tab or newline. It refuses `main` or `master` unless
+`COMMIT_ALLOW_MAIN=1` records that the user wants the commit there, and subjects
+outside the default Conventional Commit types. It verifies the branch, sole
+parent, tree, committed paths, message and unstaged work.
+`--staged` instead commits the whole index the user prepared, when all of it fits
+the request.
+
+Exit 0 means committed; report its line and the untracked files it lists as
+changed by the check, then continue at step 7. Exit 7 means a hook failed the attempt and changed only
+files inside the paths, which are unstaged again; run the same command once
+more. Exit 8 means a commit, a branch or `HEAD` move, or a change to other work
+happened: do not retry, push or continue with the workflow below; report the
+printed state and inspect it under
+[hooks and amend](references/hooks-and-amend.md). Exit 9 means the attempt
+failed without a clear hook edit to the named files: inspect it under the same
+reference before any other commit attempt. Any other exit and boundaries that
+need part of a file, an amendment or a decision from the user go through the
+workflow below. Run several boundaries in sequence only while each one exits
+0.
+
 ## Workflow
 
 ### 1. Choose the boundary
 
 Establish `HEAD` (or an unborn branch), branch, worktree/index state, recent message
-style and changed paths:
+style and changed paths in one shell call. Each tool call rereads the whole
+conversation, so combine independent commands; when the changed set is small, add
+the step 2 diffs to the same call:
 
 ```sh
 git rev-parse HEAD
@@ -94,7 +133,11 @@ staging their unstaged hunks. An isolated index is an option.
 Inspect the final index. Commit that index without a trailing path list:
 `git commit -- <paths>` can capture unstaged content after hunk staging.
 Continue when the index contains the complete boundary alone and excluded work
-remains recoverable in its original state.
+remains recoverable in its original state. When the boundary is whole paths and
+the index held nothing else, stage it, print `git diff --cached --stat` and run the
+step 4 check in one shell call, chained with `&&` so the check runs only after
+staging succeeds. After hunk staging or with other index entries, read the staged
+patch before running the check.
 
 ### 4. Validate the index
 
@@ -113,7 +156,8 @@ is recorded.
 
 ### 5. Generate the message
 
-The staged diff proves what changed; the request, linked issue and supplied
+Write the message yourself; do not hand the draft to another model, subagent or
+CLI. The staged diff proves what changed; the request, linked issue and supplied
 context establish why. Recent commits supply style, not facts.
 
 Use Conventional Commits for proposals and commits:
@@ -155,6 +199,28 @@ message and staged diff. Keep the boundary fixed through retries. Commit after
 staging and validation, using `git commit -F <file>` for any body or multiline
 message; `-m <subject>` is only for a subject alone. Run hooks; never bypass them
 with `--no-verify`.
+
+Record that state, commit and run the first post-attempt checks in one shell call.
+The index tree and a hash of the unstaged diff stand for the staged and unstaged
+patches; the commit runs only when both were recorded, and its exit status is
+printed because the commands after it succeed either way:
+
+```sh
+set -o pipefail; ref=$(git symbolic-ref -q HEAD); base=$(git rev-parse --verify -q HEAD); tree=$(git write-tree) &&
+  unstaged=$(git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --submodule=diff --binary | git hash-object --stdin) &&
+  echo "baseline ${ref:-detached} ${base:-unborn} tree $tree unstaged $unstaged" &&
+  git --no-optional-locks status --short && [ "$(git symbolic-ref -q HEAD)" = "$ref" ] &&
+  git commit -F <file>; echo "commit exit $?"
+git symbolic-ref -q HEAD; git log -1 --no-show-signature --format='%H %P %T%n%B' --stat
+unstaged=$(git diff --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --submodule=diff --binary | git hash-object --stdin) &&
+  echo "unstaged $unstaged" || echo "unstaged hash failed"
+git status --short; git diff --cached --stat
+```
+
+A clean attempt shows exit 0, the baseline branch, the recorded tree as the
+commit's tree, the baseline as its only parent, the same unstaged hash and nothing
+staged. Otherwise read the
+full staged and unstaged diffs before the hooks reference decides.
 
 After every attempt inspect `HEAD`, its parents, full message, stat, diff from the
 baseline, short status, and staged/unstaged boundary diffs. For an unborn baseline,
