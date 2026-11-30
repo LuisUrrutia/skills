@@ -33,6 +33,8 @@ class FakeGitHub:
         self.reject_read_back = False
         self.retarget_after_threads = False
         self.fail_pr_read_after_write = False
+        self.malformed_pr_after_write = False
+        self.timeout_before_write = False
         self.calls = []
 
     def call(self, endpoint, payload=None, paginate=False):
@@ -42,6 +44,8 @@ class FakeGitHub:
         if endpoint.endswith('/pulls/12'):
             if self.fail_pr_read_after_write and self.writes():
                 raise ApproveError('simulated PR read failure')
+            if self.malformed_pr_after_write and self.writes():
+                return {'state': 'open', 'user': {'login': self.author}, 'head': None}
             return {'state': self.pr_state, 'user': {'login': self.author}, 'head': {'sha': self.head},
                     'base': {'sha': self.base, 'ref': self.base_ref}}
         if '/compare/' in endpoint:
@@ -61,6 +65,8 @@ class FakeGitHub:
                 'pageInfo': {'hasNextPage': self.many_threads}, 'nodes': nodes}}}}}
         if endpoint.endswith('/reviews') and payload is not None:
             assert payload == {'commit_id': self.f.head, 'event': 'APPROVE'}
+            if self.timeout_before_write:
+                raise subprocess.TimeoutExpired('gh', 120)
             if self.reject:
                 raise RejectedError('HTTP 422: Unprocessable Entity')
             review = {'id': 31, 'state': 'APPROVED', 'commit_id': payload['commit_id'], 'user': {'login': self.actor},
@@ -208,13 +214,27 @@ class ApproveTests(unittest.TestCase):
         self.assertEqual(self.api.writes(), [])
 
     def test_an_unreadable_pr_after_a_confirmed_approval_keeps_the_approval(self):
-        self.api.fail_pr_read_after_write = True
+        for flag in ('fail_pr_read_after_write', 'malformed_pr_after_write'):
+            with self.subTest(flag=flag):
+                self.receipt.unlink(missing_ok=True)
+                self.api = FakeGitHub(self.f)
+                setattr(self.api, flag, True)
 
-        state = self.approve()
+                state = self.approve()
 
-        self.assertEqual(state['status'], 'APPROVED')
-        self.assertTrue(state['moved_after_approval'].startswith('unknown'))
-        self.assertNotIn('pending_operation', json.loads(self.receipt.read_text()))
+                self.assertEqual(state['status'], 'APPROVED')
+                self.assertTrue(state['moved_after_approval'].startswith('unknown'))
+                self.assertNotIn('pending_operation', json.loads(self.receipt.read_text()))
+
+    def test_a_timed_out_write_with_no_visible_approval_stays_uncertain(self):
+        self.api.timeout_before_write = True
+        with self.assertRaisesRegex(ApproveError, 'no approval is visible yet'):
+            self.approve()
+        self.assertEqual(json.loads(self.receipt.read_text())['pending_operation'], 'approve')
+
+        with self.assertRaisesRegex(ApproveError, 'outcome is uncertain'):
+            self.approve()
+        self.assertEqual(len(self.api.writes()), 1)
 
     def test_a_receipt_from_another_actor_or_head_is_refused(self):
         self.receipt.write_text(json.dumps({'identity': {'target': {}, 'actor': 'reviewer'}}))

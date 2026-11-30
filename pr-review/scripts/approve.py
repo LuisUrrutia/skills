@@ -118,19 +118,20 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
 
     def drift() -> str | None:
         """Why the live PR no longer matches the reviewed comparison, or None."""
+        # Strict indexing: a malformed response raises instead of reading as a drift.
         current = api.call(prefix)
-        if current.get("user", {}).get("login") == actor:
+        if current["user"]["login"] == actor:
             raise ApproveError("the actor authored this PR; follow it with pr-followup instead")
-        if current.get("state") != "open":
-            return f"the PR is {current.get('state')}"
-        if current.get("base", {}).get("ref") != target["base_name"]:
+        if current["state"] != "open":
+            return f"the PR is {current['state']}"
+        if current["base"]["ref"] != target["base_name"]:
             return "the PR base branch changed"
-        if current.get("head", {}).get("sha") != target["head"]:
+        if current["head"]["sha"] != target["head"]:
             return "the PR head moved"
-        base = current.get("base", {}).get("sha")
+        base = current["base"]["sha"]
         if base != target["base"]:
             compare = api.call(f"repos/{target['repository']}/compare/{base}...{target['head']}")
-            if compare.get("merge_base_commit", {}).get("sha") != manifest["merge_base"]:
+            if compare["merge_base_commit"]["sha"] != manifest["merge_base"]:
                 return "the PR merge-base changed"
         return None
 
@@ -188,9 +189,9 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
                 raise ApproveError("approval outcome is uncertain and the actor's reviews are unreadable; "
                                    "pending_operation stays set") from error
         if review is None:
-            state.pop("pending_operation", None)
-            save(receipt, state)
-            raise ApproveError(f"no approval was written: {failure or 'GitHub returned no review'}")
+            # A timed-out write can still land after the read, so only a definite rejection clears the marker.
+            raise ApproveError(f"approval outcome is uncertain ({failure or 'GitHub returned no review ID'}) and no "
+                               "approval is visible yet; pending_operation stays set")
         if (review.get("state") != "APPROVED" or review.get("commit_id") != target["head"]
                 or review.get("user", {}).get("login") != actor or (review.get("body") or "")):
             raise ApproveError("approval did not read back as the actor's bodiless APPROVED review at the frozen head")
@@ -200,7 +201,7 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
     try:
         if reason := drift():
             state["moved_after_approval"] = reason
-    except UNCERTAIN as error:
+    except Exception as error:  # the approval is confirmed; a bad status read must not turn it into a failure
         state["moved_after_approval"] = f"unknown: the PR could not be read after approving ({error})"
     save(receipt, state)
     return state

@@ -62,8 +62,9 @@ that the PR was unreadable.
 
 The receipt records the operation before its write. A lost, timed-out or
 unreadable response to the write or its read-back is settled by reading the
-actor's reviews at the frozen head; only when that read also fails does
-`pending_operation` stay set and block reruns. Inspect the actor's
+actor's reviews at the frozen head. When that read fails or shows no approval
+yet, `pending_operation` stays set and blocks reruns, because a timed-out write
+can still land; the outcome is then `approval-pending`. Inspect the actor's
 reviews before reconciling that receipt, and never clear it on a guess. A
 definite HTTP 4xx rejection of the write itself clears it and is reported as
 nothing written.

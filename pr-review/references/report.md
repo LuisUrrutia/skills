@@ -72,12 +72,13 @@ lists exactly the frozen changed paths.
 
 ```bash
 python3 "$SKILL_DIR/scripts/render_report.py" --input "$SCRATCHPAD/report.json" \
-  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>-<base-ref>-<merge-base12>.html"
+  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>-<base8>-<merge-base12>.html"
 ```
 
 `$REPORT_DIR` is the directory the user or the follow-up names, otherwise
-`$HOME/Reviews`; `<base-ref>` is the base branch with each character outside
-`A-Za-z0-9._-` replaced by `-`. Each comparison of head, base branch and
+`$HOME/Reviews`; `<base8>` is the first 8 hex digits of the SHA-256 of the base
+branch name (`printf %s "$BASE_REF" | shasum -a 256 | cut -c1-8`), so branch
+names that differ only in punctuation keep separate files. Each comparison of head, base branch and
 merge-base keeps its own file, readable only by its owner; a rerun of the same
 comparison replaces its file. The page is self-contained and opens offline. A
 nonzero exit names the field to fix; no report exists until it exits 0. Keep

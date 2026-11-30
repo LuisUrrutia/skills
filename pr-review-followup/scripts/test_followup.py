@@ -61,10 +61,11 @@ class FollowupTests(unittest.TestCase):
     def triage(self):
         return triage(PR, 'reviewer', self.state_file, self.api)
 
-    def record(self, complete=True, clean=None, standing=0, questions=0, report=None):
+    def record(self, complete=True, clean=None, standing=0, questions=0, report=None, outcome=None):
         clean = complete and not standing and not questions if clean is None else clean
+        outcome = outcome or ('not-approved' if complete else 'incomplete')
         return record(PR, 'reviewer', self.state_file, self.snapshot, complete, clean, standing, questions,
-                      report or self.report)
+                      report or self.report, outcome=outcome)
 
     def test_a_handed_over_review_needs_no_second_run(self):
         self.record(standing=1)
@@ -116,7 +117,7 @@ class FollowupTests(unittest.TestCase):
         run = begin(PR, 'reviewer', self.state_file, HEAD, api=self.api)['reviewing']['run']
         self.write_snapshot(HEAD, merge_base='f' * 40)
 
-        record(PR, 'reviewer', self.state_file, self.snapshot, True, True, 0, 0, self.report, run)
+        record(PR, 'reviewer', self.state_file, self.snapshot, True, True, 0, 0, self.report, run, 'not-approved')
 
         self.assertNotIn('reviewing', json.loads(self.state_file.read_text()))
         self.assertEqual(self.triage()['verdict'], 'act')
@@ -138,6 +139,15 @@ class FollowupTests(unittest.TestCase):
 
         self.assertEqual(self.triage()['verdict'], 'act')
         self.assertFalse(state(PR, 'reviewer', self.state_file, self.api)['clean_unapproved'])
+
+    def test_an_uncertain_approval_is_not_reported_as_refused(self):
+        self.record(outcome='approval-pending')
+
+        view = state(PR, 'reviewer', self.state_file, self.api)
+
+        self.assertEqual((view['approval_uncertain'], view['clean_unapproved']), (True, False))
+        with self.assertRaisesRegex(FollowupError, 'cannot end approval-pending'):
+            self.record(standing=1, outcome='approval-pending')
 
     def test_only_a_clean_review_is_reported_clean(self):
         self.record(clean=False)

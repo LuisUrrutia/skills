@@ -145,9 +145,9 @@ existing authorization; suggestions grant no additional permission.
     read-back and any `moved_after_approval`; standing required
     findings and questions by class; engine failures and coverage gaps. When
     the PR was not approved, start `pr-review-followup` on this PR, passing the
-    PR URL, actor, snapshot path, report path, whether the review was complete
-    and whether it was clean, and the counts of standing required findings and
-    open questions, unless
+    PR URL, actor, snapshot path, report path, the report's outcome status,
+    whether the review was complete and whether it was clean, and the counts of
+    standing required findings and open questions, unless
     `pr-review-followup` ran this review or the user asked for the review
     without follow-up. A delegated child returns this handoff to its parent.
     When `pr-review-followup` ran it, return those values instead.

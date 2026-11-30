@@ -21,8 +21,9 @@ below instead. A triage thread's wake follows that file. Any other wake runs one
   silently, so report it when next invoked.
 - A watched thread stays out of the user's inbox, so unwatch before reporting a
   tick that ends for the user: approval, `done`, a closed PR, a new blocker that
-  needs the user, such as an incomplete review or a clean review whose approval
-  was refused (`clean_unapproved`), or progress that waits only on time or an
+  needs the user, such as an incomplete review, a clean review whose approval
+  was refused (`clean_unapproved`) or an uncertain approval
+  (`approval_uncertain`), or progress that waits only on time or an
   event the watch never reports, such as retrying a review that failed before
   recording, which then waits for the user to invoke the follow-up again. A blocker already reported and unchanged since the user's reply
   ends the tick waiting instead.

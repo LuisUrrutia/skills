@@ -52,16 +52,17 @@ or `logout`: every session on the machine shares the active account.
    base branch and merge-base; the recorded review of that comparison, if any,
    with whether it was complete and clean and its counts of standing required
    findings and open questions; whether a review is in progress; whether the
-   reviewer approved this head (`done`), has an unsubmitted review, or holds a
-   clean review the approval refused (`clean_unapproved`); and every report path
-   so far. State from a follow-up that predates reports never counts as a review.
+   reviewer approved this head (`done`), has an unsubmitted review, holds a
+   clean review the approval refused (`clean_unapproved`), or an approval whose
+   outcome stayed uncertain (`approval_uncertain`); and every report path so far. State from a follow-up that predates reports never counts as a review.
 2. **Stop or wait.**
    - `done`, or a merged or closed PR: report the outcome and the latest report
      path.
    - A review in progress on this comparison: report it in one line; it is
      not started twice.
    - A review that covers this comparison: report it in one line. An
-     incomplete one waits for the user, who may ask to run it again.
+     incomplete one waits for the user, who may ask to run it again; an
+     uncertain approval waits for the user to check the PR's reviews.
 3. **Review the new head.** Run `begin --head "$HEAD"` and keep the run ID it
    returns under `reviewing.run`, then `pr-review` as a
    full review of the current head, with the reviewer as its intended actor
@@ -70,7 +71,8 @@ or `logout`: every session on the machine shares the active account.
    the reviewer does not stop the review; it blocks only the approval. Then
    `record --snapshot "$SNAPSHOT" --complete "$COMPLETE" --clean "$CLEAN"
    --standing "$STANDING" --questions "$QUESTIONS" --report "$REPORT" --run
-   "$RUN"` with the snapshot path, report path and results that run returned;
+   "$RUN" --outcome "$OUTCOME"` with the snapshot path, report path, the
+   report's final outcome status and the results that run returned;
    without `--run`, as for a review `pr-review` handed over, it clears only a
    marker of the same comparison. `--complete` is
    true only when both engines succeeded and existing feedback was read

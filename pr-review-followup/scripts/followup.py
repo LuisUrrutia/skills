@@ -131,7 +131,10 @@ def state(url: str, actor: str, state_file: Path, api=None) -> dict:
             "review_current": review is not None, "review_in_progress": view["in_progress"],
             "pending_review": pr["pending_review"], "approved_head": pr["approved_head"],
             "done": pr["approved_head"],
-            "clean_unapproved": review is not None and review["clean"] and not pr["approved_head"],
+            "clean_unapproved": review is not None and review.get("outcome") == "not-approved" and review["clean"]
+            and not pr["approved_head"],
+            "approval_uncertain": review is not None and review.get("outcome") == "approval-pending"
+            and not pr["approved_head"],
             "reports": data.get("reports", [])}
 
 
@@ -169,9 +172,12 @@ def begin(url: str, actor: str, state_file: Path, head: str, api=None) -> dict:
     return data
 
 
+OUTCOMES = ("approved", "approval-pending", "not-approved", "incomplete")
+
+
 @serialized
 def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: bool, clean: bool, standing: int,
-           questions: int, report: Path, run: str | None = None) -> dict:
+           questions: int, report: Path, run: str | None = None, outcome: str = "not-approved") -> dict:
     target = parse_pr(url)
     data = load_state(state_file, target, actor)
     manifest = json.loads(snapshot.read_text())
@@ -183,6 +189,10 @@ def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: boo
             raise FollowupError(f"{name} must be a non-negative count")
     if clean and not (complete and standing == 0 and questions == 0):
         raise FollowupError("a clean review must be complete with no standing required finding or open question")
+    if outcome not in OUTCOMES:
+        raise FollowupError(f"outcome must be one of {list(OUTCOMES)}")
+    if outcome in ("approved", "approval-pending") and not clean or outcome == "incomplete" and complete:
+        raise FollowupError(f"a {'clean' if clean else 'complete' if complete else 'incomplete'} review cannot end {outcome}")
     if not report.is_file():
         raise FollowupError(f"no report at {report}; record the review only after its report rendered")
     key = comparison(frozen["head"], frozen["base_name"], manifest["merge_base"])
@@ -192,7 +202,8 @@ def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: boo
         data.pop("reviewing", None)
     data.setdefault("reviews", {})[key] = {
         "head": frozen["head"], "base_ref": frozen["base_name"], "merge_base": manifest["merge_base"],
-        "complete": complete, "clean": clean, "standing": standing, "questions": questions, "report": str(report),
+        "complete": complete, "clean": clean, "outcome": outcome, "standing": standing, "questions": questions,
+        "report": str(report),
         "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
         "recorded_at": datetime.now(timezone.utc).isoformat()}
     if str(report) not in (reports := data.setdefault("reports", [])):
@@ -220,6 +231,7 @@ def main() -> int:
     mark.add_argument("--questions", required=True, type=int)
     mark.add_argument("--report", required=True, type=Path)
     mark.add_argument("--run", help="the run ID begin returned for this review")
+    mark.add_argument("--outcome", required=True, choices=OUTCOMES, help="the report's final outcome status")
     args = parser.parse_args()
     state_file = args.state_file.resolve()
     try:
@@ -231,7 +243,7 @@ def main() -> int:
             output = begin(args.pr, args.actor, state_file, args.head)
         else:
             output = record(args.pr, args.actor, state_file, args.snapshot.resolve(), args.complete == "true",
-                            args.clean == "true", args.standing, args.questions, args.report.resolve(), args.run)
+                            args.clean == "true", args.standing, args.questions, args.report.resolve(), args.run, args.outcome)
         print(json.dumps(output, indent=2))
         return 0
     except (FollowupError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
