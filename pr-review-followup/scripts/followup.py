@@ -93,6 +93,8 @@ def read_pr(target: dict, actor: str, api) -> dict:
         raise FollowupError("the reviewer authored this PR; follow it with pr-followup instead")
     mine = [r for r in api.call(target["prefix"] + "/reviews?per_page=100")
             if (r.get("user") or {}).get("login") == actor]
+    # GitHub keeps a superseded approval APPROVED, so only the latest formal review decides.
+    formal = [r for r in mine if r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
     # A moved base tip can change the merge-base, and with it the diff, while head and base branch stay the same.
     compare = api.call(f"repos/{target['owner']}/{target['repo']}/compare/{pr['baseRefOid']}...{pr['headRefOid']}")
     merge_base = (compare.get("merge_base_commit") or {}).get("sha")
@@ -101,23 +103,33 @@ def read_pr(target: dict, actor: str, api) -> dict:
     return {"state": pr["state"], "head": pr["headRefOid"], "base_ref": pr["baseRefName"], "merge_base": merge_base,
             "author": author,
             "pending_review": any(r.get("state") == "PENDING" for r in mine),
-            "approved_head": any(r.get("state") == "APPROVED" and r.get("commit_id") == pr["headRefOid"] for r in mine)}
+            "approved_head": bool(formal) and formal[-1]["state"] == "APPROVED"
+            and formal[-1].get("commit_id") == pr["headRefOid"]}
 
 
 def comparison(head: str, base_ref: str, merge_base: str) -> str:
     return f"{head}@{base_ref}@{merge_base}"
 
 
+def active_claim(data: dict, key: str) -> dict | None:
+    """An unrecorded run of this comparison that is still inside the in-progress window."""
+    now = datetime.now(timezone.utc)
+    return next((run for run in (data.get("runs") or {}).values()
+                 if run["comparison"] == key and not run.get("recorded")
+                 and now - datetime.fromisoformat(run["started_at"]) < REVIEW_IN_PROGRESS), None)
+
+
 def summarize(pr: dict, data: dict) -> dict:
-    # Reviews are keyed by comparison, so a late run never replaces a newer one, and state from the
-    # comment-era helper, which kept no report, never counts as a review.
+    # State from the comment-era helper, which kept no report, never counts as a review.
     key = comparison(pr["head"], pr["base_ref"], pr["merge_base"])
-    review = (data.get("reviews") or {}).get(key)
-    reviewing = data.get("reviewing") or {}
-    started = datetime.fromisoformat(reviewing["started_at"]) if reviewing.get("started_at") else None
-    return {"review": review,
-            "in_progress": reviewing.get("comparison") == key
-            and started is not None and datetime.now(timezone.utc) - started < REVIEW_IN_PROGRESS}
+    reviews = data.get("reviews") or {}
+    review = reviews.get(key)
+    # GitHub binds an approval only to the head: one recorded for this head under another base branch or
+    # merge-base does not cover this comparison. An approval the follow-up never recorded still counts.
+    approved_elsewhere = any(r["head"] == pr["head"] and r.get("outcome") == "approved" and k != key
+                             for k, r in reviews.items())
+    approved = pr["approved_head"] and (not approved_elsewhere or (review or {}).get("outcome") == "approved")
+    return {"review": review, "in_progress": active_claim(data, key) is not None, "approved": approved}
 
 
 def state(url: str, actor: str, state_file: Path, api=None) -> dict:
@@ -130,11 +142,11 @@ def state(url: str, actor: str, state_file: Path, api=None) -> dict:
             "base_ref": pr["base_ref"], "merge_base": pr["merge_base"], "review": review,
             "review_current": review is not None, "review_in_progress": view["in_progress"],
             "pending_review": pr["pending_review"], "approved_head": pr["approved_head"],
-            "done": pr["approved_head"],
+            "done": view["approved"],
             "clean_unapproved": review is not None and review.get("outcome") == "not-approved" and review["clean"]
-            and not pr["approved_head"],
+            and not view["approved"],
             "approval_uncertain": review is not None and review.get("outcome") == "approval-pending"
-            and not pr["approved_head"],
+            and not view["approved"],
             "reports": data.get("reports", [])}
 
 
@@ -150,8 +162,8 @@ def triage(url: str, actor: str, state_file: Path, api=None) -> dict:
 
     if pr["state"] != "OPEN":
         return verdict("stop", f"the PR is {pr['state'].lower()}")
-    if pr["approved_head"]:
-        return verdict("stop", "the reviewer approved this head")
+    if view["approved"]:
+        return verdict("stop", "the reviewer approved this comparison")
     if view["review"] or view["in_progress"]:
         return verdict("quiet", None)
     # A pending review blocks only the approval, so the new head still gets its report.
@@ -160,16 +172,20 @@ def triage(url: str, actor: str, state_file: Path, api=None) -> dict:
 
 @serialized
 def begin(url: str, actor: str, state_file: Path, head: str, api=None) -> dict:
-    """Mark a review of the current comparison as in progress."""
+    """Claim a review of the current comparison; refuse while another run holds it."""
     target = parse_pr(url)
     data = load_state(state_file, target, actor)
     pr = read_pr(target, actor, api or GitHub(target["host"]))
     if pr["head"] != head:
         raise FollowupError("the PR head moved; read the state again before reviewing")
-    data["reviewing"] = {"comparison": comparison(head, pr["base_ref"], pr["merge_base"]), "run": uuid.uuid4().hex,
-                         "started_at": datetime.now(timezone.utc).isoformat()}
+    key = comparison(head, pr["base_ref"], pr["merge_base"])
+    if claim := active_claim(data, key):
+        raise FollowupError(f"run {claim['run']} has reviewed this comparison since {claim['started_at']}; "
+                            "do not start a second review")
+    claim = {"run": uuid.uuid4().hex, "comparison": key, "started_at": datetime.now(timezone.utc).isoformat()}
+    data.setdefault("runs", {})[claim["run"]] = claim
     save(state_file, data)
-    return data
+    return claim
 
 
 OUTCOMES = ("approved", "approval-pending", "not-approved", "incomplete")
@@ -196,20 +212,34 @@ def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: boo
     if not report.is_file():
         raise FollowupError(f"no report at {report}; record the review only after its report rendered")
     key = comparison(frozen["head"], frozen["base_name"], manifest["merge_base"])
-    # A run clears its own marker even when the PR moved before its snapshot; a newer run's marker survives.
-    reviewing = data.get("reviewing") or {}
-    if (reviewing.get("run") == run) if run else reviewing.get("comparison") == key:
-        data.pop("reviewing", None)
-    data.setdefault("reviews", {})[key] = {
-        "head": frozen["head"], "base_ref": frozen["base_name"], "merge_base": manifest["merge_base"],
-        "complete": complete, "clean": clean, "outcome": outcome, "standing": standing, "questions": questions,
-        "report": str(report),
-        "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
-        "recorded_at": datetime.now(timezone.utc).isoformat()}
+    runs = data.setdefault("runs", {})
+    if run:
+        if run not in runs:
+            raise FollowupError(f"begin never returned run {run} for this state file")
+        # A run releases its own claim even when the PR moved before its snapshot.
+        runs[run]["recorded"] = True
+        started = runs[run]["started_at"]
+    else:
+        # A review pr-review handed over had no claim; it settles any claim on its comparison.
+        for claim in runs.values():
+            if claim["comparison"] == key:
+                claim["recorded"] = True
+        started = datetime.now(timezone.utc).isoformat()
+    reviews = data.setdefault("reviews", {})
+    # An expired run that finishes after a newer run of the same comparison keeps only its report path.
+    current = key not in reviews or datetime.fromisoformat(started) >= datetime.fromisoformat(
+        reviews[key].get("started_at") or reviews[key]["recorded_at"])
+    if current:
+        reviews[key] = {
+            "head": frozen["head"], "base_ref": frozen["base_name"], "merge_base": manifest["merge_base"],
+            "complete": complete, "clean": clean, "outcome": outcome, "standing": standing, "questions": questions,
+            "report": str(report), "run": run, "started_at": started,
+            "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+            "recorded_at": datetime.now(timezone.utc).isoformat()}
     if str(report) not in (reports := data.setdefault("reports", [])):
         reports.append(str(report))
     save(state_file, data)
-    return data
+    return {**data, "recorded_current": current}
 
 
 def main() -> int:
@@ -217,7 +247,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("state", help="report the PR, the recorded review and its reports")
     route = commands.add_parser("triage", help="decide whether a wake needs a tick; writes nothing")
-    start = commands.add_parser("begin", help="mark a review of the current head as in progress")
+    start = commands.add_parser("begin", help="claim a review of the current comparison; refused while one is active")
     mark = commands.add_parser("record", help="record the review and report a pr-review run produced")
     for command in (read, route, start, mark):
         command.add_argument("--pr", required=True)

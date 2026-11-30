@@ -52,7 +52,9 @@ or `logout`: every session on the machine shares the active account.
    base branch and merge-base; the recorded review of that comparison, if any,
    with whether it was complete and clean and its counts of standing required
    findings and open questions; whether a review is in progress; whether the
-   reviewer approved this head (`done`), has an unsubmitted review, holds a
+   reviewer's latest formal review approves this head (`done`; an approval the
+   follow-up recorded only under another base branch or merge-base does not
+   count), whether the reviewer has an unsubmitted review, holds a
    clean review the approval refused (`clean_unapproved`), or an approval whose
    outcome stayed uncertain (`approval_uncertain`); and every report path so far. State from a follow-up that predates reports never counts as a review.
 2. **Stop or wait.**
@@ -63,8 +65,9 @@ or `logout`: every session on the machine shares the active account.
    - A review that covers this comparison: report it in one line. An
      incomplete one waits for the user, who may ask to run it again; an
      uncertain approval waits for the user to check the PR's reviews.
-3. **Review the new head.** Run `begin --head "$HEAD"` and keep the run ID it
-   returns under `reviewing.run`, then `pr-review` as a
+3. **Review the new head.** Run `begin --head "$HEAD"` and keep the `run` it
+   returns. A refused `begin` means another run holds this comparison: report
+   it in one line and do not run `pr-review`. Otherwise run `pr-review` as a
    full review of the current head, with the reviewer as its intended actor
    under the same binding, the directory of the previous report as its report
    directory, and word that this follow-up runs it. An unsubmitted review of
@@ -73,8 +76,10 @@ or `logout`: every session on the machine shares the active account.
    --standing "$STANDING" --questions "$QUESTIONS" --report "$REPORT" --run
    "$RUN" --outcome "$OUTCOME"` with the snapshot path, report path, the
    report's final outcome status and the results that run returned;
-   without `--run`, as for a review `pr-review` handed over, it clears only a
-   marker of the same comparison. `--complete` is
+   without `--run`, as for a review `pr-review` handed over, it releases only
+   claims on the same comparison. A run that outlived the in-progress window
+   and records after a newer run of its comparison keeps only its report path
+   and returns `recorded_current` false. `--complete` is
    true only when both engines succeeded and existing feedback was read
    completely; `--clean` is pr-review's clean verdict, which also needs full
    coverage of every changed path; `--standing` counts the supported required

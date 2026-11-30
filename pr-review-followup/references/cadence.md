@@ -14,7 +14,7 @@ below instead. A triage thread's wake follows that file. Any other wake runs one
 - When a tick ends waiting, no watch is on and no triage thread takes it, arm it
   right after the tick's final read and end the turn. End that report with the
   PR URL, reviewer, state file path and what each wake runs, and say that the
-  events below wait for another wake or invocation.
+  events below that never wake it wait for another invocation.
 - It wakes on others' comments and reviews, check results, a push without checks,
   conflicts and closure. It never wakes on a base change, a merge or time
   passing. Each tick rechecks the head, base branch, merge-base and PR state; a merge ends the watch
@@ -52,7 +52,8 @@ the helper's `triage` first and ends in one line when it reports `quiet`; it
 still runs on the scheduling thread's model.
 
 A full review can outlast one interval. A tick that finds a review in progress on
-the current head does not start a second review.
+the current comparison, the same head, base branch and merge-base, does not
+start a second review; a retarget or a new merge-base is a new comparison.
 
 Delete the schedule after a verified approval, a merged or closed PR, or `done`.
 A recurring blocker keeps the schedule running.

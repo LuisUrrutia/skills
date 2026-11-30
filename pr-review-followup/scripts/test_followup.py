@@ -90,37 +90,68 @@ class FollowupTests(unittest.TestCase):
         self.assertEqual(self.triage()['verdict'], 'act')
         self.assertTrue(state(PR, 'reviewer', self.state_file, self.api)['pending_review'])
 
-    def test_a_review_in_progress_is_not_started_twice_until_it_goes_stale(self):
-        begin(PR, 'reviewer', self.state_file, HEAD, api=self.api)
-        self.assertEqual(self.triage()['verdict'], 'quiet')
+    def begin(self):
+        return begin(PR, 'reviewer', self.state_file, self.api.head, api=self.api)['run']
 
+    def expire(self, run):
         data = json.loads(self.state_file.read_text())
-        data['reviewing']['started_at'] = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+        data['runs'][run]['started_at'] = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
         self.state_file.write_text(json.dumps(data))
-        self.assertEqual(self.triage()['verdict'], 'act')
 
-    def test_a_retarget_at_the_same_head_is_not_in_progress(self):
-        begin(PR, 'reviewer', self.state_file, HEAD, api=self.api)
+    def test_a_review_in_progress_is_not_started_twice_until_it_goes_stale(self):
+        run = self.begin()
+        self.assertEqual(self.triage()['verdict'], 'quiet')
+        with self.assertRaisesRegex(FollowupError, 'do not start a second review'):
+            self.begin()
+
+        self.expire(run)
+        self.assertEqual(self.triage()['verdict'], 'act')
+        self.begin()
+
+    def test_claims_are_kept_per_comparison(self):
+        self.begin()
         self.api.base_ref = 'release'
         self.assertEqual(self.triage()['verdict'], 'act')
+        self.begin()
 
-    def test_an_older_run_finishing_late_keeps_the_newer_marker(self):
+        self.api.base_ref = 'main'
+
+        self.assertEqual(self.triage()['verdict'], 'quiet')
+        with self.assertRaisesRegex(FollowupError, 'do not start a second review'):
+            self.begin()
+
+    def test_a_handed_over_review_leaves_another_comparisons_claim(self):
         self.api.head = 'b' * 40
-        begin(PR, 'reviewer', self.state_file, 'b' * 40, api=self.api)
+        self.begin()
 
         self.record(standing=1)
 
-        self.assertTrue(json.loads(self.state_file.read_text())['reviewing']['comparison'].startswith('b' * 40))
         self.assertEqual(self.triage()['verdict'], 'quiet')
+        with self.assertRaisesRegex(FollowupError, 'do not start a second review'):
+            self.begin()
 
-    def test_a_run_clears_its_own_marker_when_the_pr_moved_before_its_snapshot(self):
-        run = begin(PR, 'reviewer', self.state_file, HEAD, api=self.api)['reviewing']['run']
+    def test_a_run_releases_its_own_claim_when_the_pr_moved_before_its_snapshot(self):
+        run = self.begin()
         self.write_snapshot(HEAD, merge_base='f' * 40)
 
         record(PR, 'reviewer', self.state_file, self.snapshot, True, True, 0, 0, self.report, run, 'not-approved')
 
-        self.assertNotIn('reviewing', json.loads(self.state_file.read_text()))
         self.assertEqual(self.triage()['verdict'], 'act')
+
+    def test_an_expired_run_finishing_late_does_not_replace_the_newer_result(self):
+        late = self.begin()
+        self.expire(late)
+        newer = self.begin()
+        late_report = self.root / 'late.html'
+        late_report.write_text('<!doctype html>')
+        record(PR, 'reviewer', self.state_file, self.snapshot, True, True, 0, 0, self.report, newer, 'not-approved')
+
+        result = record(PR, 'reviewer', self.state_file, self.snapshot, True, False, 1, 0, late_report, late,
+                        'not-approved')
+
+        view = state(PR, 'reviewer', self.state_file, self.api)
+        self.assertEqual((result['recorded_current'], view['review']['run'], view['reports']),
+                         (False, newer, [str(self.report), str(late_report)]))
 
     def test_a_late_run_keeps_the_newer_recorded_review(self):
         self.api.head = 'b' * 40
@@ -165,6 +196,26 @@ class FollowupTests(unittest.TestCase):
                 setattr(self.api, field, value)
                 self.assertEqual(self.triage()['verdict'], 'stop')
         self.assertTrue(state(PR, 'reviewer', self.state_file, self.api)['done'])
+
+    def test_only_the_reviewers_latest_formal_review_approves(self):
+        approval = {'state': 'APPROVED', 'commit_id': HEAD, 'user': {'login': 'reviewer'}}
+        for later, verdict in (('CHANGES_REQUESTED', 'act'), ('COMMENTED', 'stop')):
+            with self.subTest(later=later):
+                self.api.reviews = [{'state': 'COMMENTED', 'user': None}, approval,
+                                    {'state': later, 'commit_id': HEAD, 'user': {'login': 'reviewer'}}]
+                self.assertEqual(self.triage()['verdict'], verdict)
+
+    def test_an_approval_recorded_for_another_base_does_not_cover_a_retarget(self):
+        self.api.reviews = [{'state': 'APPROVED', 'commit_id': HEAD, 'user': {'login': 'reviewer'}}]
+        self.record(outcome='approved')
+        self.api.base_ref = 'release'
+        self.assertEqual(self.triage()['verdict'], 'act')
+        self.assertFalse(state(PR, 'reviewer', self.state_file, self.api)['done'])
+
+        self.write_snapshot(HEAD, base='release')
+        self.record(outcome='approved')
+
+        self.assertEqual(self.triage()['verdict'], 'stop')
 
     def test_guards_refuse_the_wrong_actor_author_and_state_file(self):
         for field, value, message in (('actor', 'someone', 'differs from the reviewer'),
