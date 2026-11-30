@@ -44,17 +44,21 @@ step 8 found holds no standing required point; a `nit:` or `suggestion:` label
 is not evidence, because the user may edit a published comment.
 
 Before any GitHub call the helper validates `report.json` with the renderer's
-rules and refuses unless it describes this snapshot's PR, head and merge-base,
-lists exactly the frozen changed paths in `coverage`, and shows a clean review. It then submits one bodiless APPROVE review at the
-frozen head and reads it back. It refuses, before writing, when the login is
+rules and refuses unless it describes this snapshot's PR, head, base branch and
+merge-base, lists exactly the frozen changed paths in `coverage`, and shows a
+clean review. It then submits one bodiless APPROVE review at the frozen head and
+reads it back. It refuses, before writing, when the login is
 not the actor, the actor authored the PR, the PR is not open, the head moved or
 the base branch changed, the merge-base with the frozen head changed (a moved
 base tip alone is accepted), the actor has an unsubmitted review, which belongs
 to the user, an unresolved thread of the actor is not listed as nonblocking, or
-the PR has more than 100 review threads. An approval of this head that already
-exists is recorded without a write. A lock on the receipt keeps a second run
-out, and `head_moved_after_approval` reports a push that landed during the
-write.
+the PR has more than 100 review threads. It rechecks the head, base branch and
+merge-base right before the write, because GitHub binds an approval only to the
+head. An approval of this head that already exists is recorded without a write.
+A lock on the receipt keeps a second run out. The receipt keeps a confirmed
+approval even when the PR cannot be read afterwards, and `moved_after_approval`
+reports a push, retarget or merge-base change that landed during the write, or
+that the PR was unreadable.
 
 The receipt records the operation before its write. A lost, timed-out or
 unreadable response to the write or its read-back is settled by reading the

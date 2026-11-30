@@ -17,7 +17,8 @@ SEVERITIES = ("blocker", "high", "med", "low")
 ACTIONS = ("required", "optional")
 STATUSES = ("new", "already-raised", "accepted-deferral")
 BASES = ("stated", "inferred")
-OUTCOMES = {"approved": "Approved", "not-approved": "Not approved", "incomplete": "Incomplete review"}
+OUTCOMES = {"approved": "Approved", "approval-pending": "Clean, approval pending", "not-approved": "Not approved",
+            "incomplete": "Incomplete review"}
 COVERAGE = ("reviewed", "partial", "unreadable")
 ROSTER = {"Codex", "Claude"}
 CSS = Path(__file__).resolve().parent.parent / "assets" / "report.css"
@@ -160,8 +161,8 @@ def validate(report: dict) -> dict:
         text(engine["detail"], f"engines[{i}].detail")
 
     blockers = approval_blockers(report)
-    if outcome["status"] == "approved" and blockers:
-        raise ReportError(f"an approved outcome is not supported: {'; '.join(blockers)}")
+    if outcome["status"] in ("approved", "approval-pending") and blockers:
+        raise ReportError(f"an {outcome['status']} outcome is not supported: {'; '.join(blockers)}")
     if outcome["status"] == "incomplete" and complete(report):
         raise ReportError("an incomplete outcome needs a failed engine or unread feedback")
     return report
@@ -293,7 +294,7 @@ def render(report: dict, css: str) -> str:
                 out.append(f"<dt>Existing feedback</dt><dd>{inline(f['feedback'])}</dd>")
             out.append("</dl>")
             if f["evidence"]:
-                out.append("<details><summary>Evidence</summary><ul>" + "".join(
+                out.append(f"<details><summary>Evidence for {html.escape(f['id'])}</summary><ul>" + "".join(
                     f"<li><span class=role>{html.escape(e['role'])}</span> <code>{html.escape(e['location'])}</code> "
                     f"{inline(e['claim'])}</li>" for e in f["evidence"]) + "</ul></details>")
             out.append("</article>")
@@ -337,9 +338,9 @@ def main() -> int:
         # A per-run temporary file keeps concurrent renders from replacing each other's source.
         descriptor, temporary = tempfile.mkstemp(dir=args.output.parent, prefix=args.output.name + ".", suffix=".tmp")
         try:
+            # mkstemp's owner-only mode stays: the report can summarize private tickets.
             with os.fdopen(descriptor, "w") as handle:
                 handle.write(page)
-            os.chmod(temporary, 0o644)
             os.replace(temporary, args.output)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)

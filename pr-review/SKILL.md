@@ -122,8 +122,8 @@ existing authorization; suggestions grant no additional permission.
    fully reviewed, no supported required finding stands (accepted deferrals
    aside), no decisive question is open, and no unresolved thread of the actor
    holds a standing required point. Optional findings never block it. A clean
-   review's outcome is `approved` until step 12 says otherwise; a failed engine
-   or unread feedback makes it `incomplete`, and any other unclean review
+   review's outcome is `approval-pending` until step 12 settles it; a failed
+   engine or unread feedback makes it `incomplete`, and any other unclean review
    `not-approved`.
 10. **Write `report.json`.** Follow [report.md](references/report.md): build it
     from the business context, `review.md`, the ledger and the step 8 statuses,
@@ -135,12 +135,14 @@ existing authorization; suggestions grant no additional permission.
     `scripts/approve.py` with that `report.json` under the intended actor's
     token binding, listing the threads step 8 found nonblocking. It refuses
     unless the report validates as clean for this snapshot and covers exactly
-    its changed paths. When it refuses or fails, set the outcome to
-    `not-approved` with the exact reason in its summary and render again.
+    its changed paths. Then set the outcome from its result and render again:
+    `approved` after a read-back, `not-approved` with the exact reason after a
+    refusal or a definite rejection, and `approval-pending` with the reason when
+    the outcome stays uncertain.
 13. **Report the observed result.** Give the report's absolute path and, where
     the host can display an HTML file (T3: `html_preview`, then `html_render`),
     show it. Then give the PR URL, the outcome and, for an approval, its
-    read-back, including a head that moved during it; standing required
+    read-back and any `moved_after_approval`; standing required
     findings and questions by class; engine failures and coverage gaps. When
     the PR was not approved, start `pr-review-followup` on this PR, passing the
     PR URL, actor, snapshot path, report path, whether the review was complete

@@ -28,7 +28,7 @@ guess as the reason.
 {
   "pr": {"url", "number", "title", "author", "repository", "base_ref", "merge_base_sha", "head_ref", "head_sha"},
   "generated_at": "ISO 8601 time",
-  "outcome": {"status": "approved | not-approved | incomplete", "summary": "one sentence"},
+  "outcome": {"status": "approval-pending | approved | not-approved | incomplete", "summary": "one sentence"},
   "business_context": {
     "summary": "two or three sentences",
     "points": [{"topic": "Problem", "text": "...", "basis": "stated | inferred", "sources": ["S1"]}],
@@ -61,7 +61,7 @@ the status `review.md` records. `feedback` is required unless the status is
 when any feedback channel stayed unreadable after recovery. Text fields render
 `code` spans and escape everything else.
 
-The script refuses an `approved` outcome unless both engines succeeded,
+The script refuses an `approved` or `approval-pending` outcome unless both engines succeeded,
 feedback is complete, every `coverage` entry is `reviewed`, no required finding
 stands outside accepted deferrals and no question is open; it refuses
 `incomplete` unless an engine failed or feedback is incomplete. `approve.py`
@@ -72,11 +72,13 @@ lists exactly the frozen changed paths.
 
 ```bash
 python3 "$SKILL_DIR/scripts/render_report.py" --input "$SCRATCHPAD/report.json" \
-  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>-<merge-base12>.html"
+  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>-<base-ref>-<merge-base12>.html"
 ```
 
 `$REPORT_DIR` is the directory the user or the follow-up names, otherwise
-`$HOME/Reviews`. Each comparison of a head and merge-base keeps its own file; a
-rerun of the same comparison replaces its file. The page is self-contained and opens offline. A
+`$HOME/Reviews`; `<base-ref>` is the base branch with each character outside
+`A-Za-z0-9._-` replaced by `-`. Each comparison of head, base branch and
+merge-base keeps its own file, readable only by its owner; a rerun of the same
+comparison replaces its file. The page is self-contained and opens offline. A
 nonzero exit names the field to fix; no report exists until it exits 0. Keep
 the report local: publishing it anywhere else needs the user's request.

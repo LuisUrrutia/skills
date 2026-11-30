@@ -74,8 +74,8 @@ def check_report(report: dict, manifest: dict, changed_paths: list[str]) -> None
     validate(report)
     target, pr = manifest["target"], report["pr"]
     if (pr["url"].rstrip("/") != target["url"].rstrip("/") or pr["head_sha"] != target["head"]
-            or pr["merge_base_sha"] != manifest["merge_base"]):
-        raise ApproveError("report.json describes another PR, head or merge-base than the snapshot")
+            or pr["base_ref"] != target["base_name"] or pr["merge_base_sha"] != manifest["merge_base"]):
+        raise ApproveError("report.json describes another PR, head, base branch or merge-base than the snapshot")
     covered = sorted(entry["path"] for entry in report["coverage"])
     if covered != sorted(changed_paths):
         missing, extra = sorted(set(changed_paths) - set(covered)), sorted(set(covered) - set(changed_paths))
@@ -116,22 +116,28 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
         raise ApproveError(f"gh authenticates as {login!r}, not the intended actor {actor!r}; "
                            "bind the actor's token instead of switching the active gh account")
 
-    def preflight() -> None:
-        verify(snapshot)
+    def drift() -> str | None:
+        """Why the live PR no longer matches the reviewed comparison, or None."""
         current = api.call(prefix)
         if current.get("user", {}).get("login") == actor:
             raise ApproveError("the actor authored this PR; follow it with pr-followup instead")
         if current.get("state") != "open":
-            raise ApproveError(f"the PR is {current.get('state')}; nothing to approve")
+            return f"the PR is {current.get('state')}"
         if current.get("base", {}).get("ref") != target["base_name"]:
-            raise ApproveError("PR base branch changed since the snapshot; review again before approving")
+            return "the PR base branch changed"
         if current.get("head", {}).get("sha") != target["head"]:
-            raise ApproveError("PR head moved since the snapshot; review the new head before approving")
+            return "the PR head moved"
         base = current.get("base", {}).get("sha")
         if base != target["base"]:
             compare = api.call(f"repos/{target['repository']}/compare/{base}...{target['head']}")
             if compare.get("merge_base_commit", {}).get("sha") != manifest["merge_base"]:
-                raise ApproveError("PR base drifted; review again before approving")
+                return "the PR merge-base changed"
+        return None
+
+    def preflight() -> None:
+        verify(snapshot)
+        if reason := drift():
+            raise ApproveError(f"{reason} since the snapshot; review again before approving")
         reviews = [r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
                    if r.get("user", {}).get("login") == actor]
         if any(r.get("state") == "PENDING" for r in reviews):
@@ -157,6 +163,9 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
     reviews = preflight()
     review = next((r for r in reviews if r.get("state") == "APPROVED" and r.get("commit_id") == target["head"]), None)
     if review is None:
+        # The paginated reads above take time; GitHub's write binds only the head, so recheck the comparison last.
+        if reason := drift():
+            raise ApproveError(f"{reason} during the preflight; review again before approving")
         state["pending_operation"] = "approve"
         save(receipt, state)
         created, failure = None, None
@@ -186,9 +195,13 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
                 or review.get("user", {}).get("login") != actor or (review.get("body") or "")):
             raise ApproveError("approval did not read back as the actor's bodiless APPROVED review at the frozen head")
     state.pop("pending_operation", None)
-    if api.call(prefix).get("head", {}).get("sha") != target["head"]:
-        state["head_moved_after_approval"] = True
     state.update(status="APPROVED", review_id=review["id"], approved_at=datetime.now(timezone.utc).isoformat())
+    save(receipt, state)
+    try:
+        if reason := drift():
+            state["moved_after_approval"] = reason
+    except UNCERTAIN as error:
+        state["moved_after_approval"] = f"unknown: the PR could not be read after approving ({error})"
     save(receipt, state)
     return state
 
@@ -205,7 +218,7 @@ def main() -> int:
     try:
         state = approve(args.snapshot.resolve(), args.actor, args.receipt, args.report.resolve(),
                         args.nonblocking_thread)
-        print(json.dumps({key: state[key] for key in ("status", "review_id", "head_moved_after_approval") if key in state}))
+        print(json.dumps({key: state[key] for key in ("status", "review_id", "moved_after_approval") if key in state}))
         return 0
     except (ApproveError, ReportError, SnapshotError, OSError, ValueError, KeyError, TypeError,
             subprocess.TimeoutExpired) as error:

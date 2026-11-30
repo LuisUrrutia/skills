@@ -62,14 +62,17 @@ or `logout`: every session on the machine shares the active account.
      not started twice.
    - A review that covers this comparison: report it in one line. An
      incomplete one waits for the user, who may ask to run it again.
-3. **Review the new head.** Run `begin --head "$HEAD"`, then `pr-review` as a
+3. **Review the new head.** Run `begin --head "$HEAD"` and keep the run ID it
+   returns under `reviewing.run`, then `pr-review` as a
    full review of the current head, with the reviewer as its intended actor
    under the same binding, the directory of the previous report as its report
    directory, and word that this follow-up runs it. An unsubmitted review of
    the reviewer does not stop the review; it blocks only the approval. Then
    `record --snapshot "$SNAPSHOT" --complete "$COMPLETE" --clean "$CLEAN"
-   --standing "$STANDING" --questions "$QUESTIONS" --report "$REPORT"` with the
-   snapshot path, report path and results that run returned. `--complete` is
+   --standing "$STANDING" --questions "$QUESTIONS" --report "$REPORT" --run
+   "$RUN"` with the snapshot path, report path and results that run returned;
+   without `--run`, as for a review `pr-review` handed over, it clears only a
+   marker of the same comparison. `--complete` is
    true only when both engines succeeded and existing feedback was read
    completely; `--clean` is pr-review's clean verdict, which also needs full
    coverage of every changed path; `--standing` counts the supported required

@@ -554,7 +554,7 @@ dedicated to one review, as in T3 Code, it titles it
 is found in any tracker. When the PR is not approved it starts
 `pr-review-followup` unless you ask for the review without follow-up.
 
-Reports are kept per head and merge-base under `$HOME/Reviews` unless you name another directory.
+Reports are kept per head, base branch and merge-base under `$HOME/Reviews` unless you name another directory.
 Private repository profiles are resolved by `review-code-changes`.
 
 ### pr-review-followup

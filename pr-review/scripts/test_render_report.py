@@ -93,9 +93,11 @@ class RenderReportTests(unittest.TestCase):
                   'not fully reviewed'),
                  ('engines', REPORT['engines'][:1], 'Codex and Claude'),
                  ('engines', [REPORT['engines'][0], {**REPORT['engines'][1], 'status': 'failed'}], 'Codex and Claude')]
-        for field, value, message in cases:
-            with self.subTest(field=field, message=message):
+        for (field, value, message), status in ((case, status) for case in cases
+                                                for status in ('approved', 'approval-pending')):
+            with self.subTest(field=field, message=message, status=status):
                 report = self.clean()
+                report['outcome']['status'] = status
                 report[field] = copy.deepcopy(value)
                 with self.assertRaisesRegex(ReportError, message):
                     validate(report)
@@ -159,6 +161,7 @@ class RenderReportTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(output.read_text().startswith('<!doctype html>'))
             self.assertEqual(sorted(p.name for p in output.parent.iterdir()), ['pr-12.html'])
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
 
             source.write_text(json.dumps({**REPORT, 'findings': 'none'}))
             result = subprocess.run([sys.executable, SCRIPT, '--input', source, '--output', output],

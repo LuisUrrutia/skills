@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -162,7 +163,7 @@ def begin(url: str, actor: str, state_file: Path, head: str, api=None) -> dict:
     pr = read_pr(target, actor, api or GitHub(target["host"]))
     if pr["head"] != head:
         raise FollowupError("the PR head moved; read the state again before reviewing")
-    data["reviewing"] = {"comparison": comparison(head, pr["base_ref"], pr["merge_base"]),
+    data["reviewing"] = {"comparison": comparison(head, pr["base_ref"], pr["merge_base"]), "run": uuid.uuid4().hex,
                          "started_at": datetime.now(timezone.utc).isoformat()}
     save(state_file, data)
     return data
@@ -170,7 +171,7 @@ def begin(url: str, actor: str, state_file: Path, head: str, api=None) -> dict:
 
 @serialized
 def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: bool, clean: bool, standing: int,
-           questions: int, report: Path) -> dict:
+           questions: int, report: Path, run: str | None = None) -> dict:
     target = parse_pr(url)
     data = load_state(state_file, target, actor)
     manifest = json.loads(snapshot.read_text())
@@ -185,9 +186,10 @@ def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: boo
     if not report.is_file():
         raise FollowupError(f"no report at {report}; record the review only after its report rendered")
     key = comparison(frozen["head"], frozen["base_name"], manifest["merge_base"])
-    # A newer review's marker survives an older run that finishes late.
-    if (data.get("reviewing") or {}).get("comparison") == key:
-        data.pop("reviewing")
+    # A run clears its own marker even when the PR moved before its snapshot; a newer run's marker survives.
+    reviewing = data.get("reviewing") or {}
+    if (reviewing.get("run") == run) if run else reviewing.get("comparison") == key:
+        data.pop("reviewing", None)
     data.setdefault("reviews", {})[key] = {
         "head": frozen["head"], "base_ref": frozen["base_name"], "merge_base": manifest["merge_base"],
         "complete": complete, "clean": clean, "standing": standing, "questions": questions, "report": str(report),
@@ -217,6 +219,7 @@ def main() -> int:
     mark.add_argument("--standing", required=True, type=int)
     mark.add_argument("--questions", required=True, type=int)
     mark.add_argument("--report", required=True, type=Path)
+    mark.add_argument("--run", help="the run ID begin returned for this review")
     args = parser.parse_args()
     state_file = args.state_file.resolve()
     try:
@@ -228,7 +231,7 @@ def main() -> int:
             output = begin(args.pr, args.actor, state_file, args.head)
         else:
             output = record(args.pr, args.actor, state_file, args.snapshot.resolve(), args.complete == "true",
-                            args.clean == "true", args.standing, args.questions, args.report.resolve())
+                            args.clean == "true", args.standing, args.questions, args.report.resolve(), args.run)
         print(json.dumps(output, indent=2))
         return 0
     except (FollowupError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:

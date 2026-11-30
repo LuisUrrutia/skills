@@ -112,6 +112,15 @@ class FollowupTests(unittest.TestCase):
         self.assertTrue(json.loads(self.state_file.read_text())['reviewing']['comparison'].startswith('b' * 40))
         self.assertEqual(self.triage()['verdict'], 'quiet')
 
+    def test_a_run_clears_its_own_marker_when_the_pr_moved_before_its_snapshot(self):
+        run = begin(PR, 'reviewer', self.state_file, HEAD, api=self.api)['reviewing']['run']
+        self.write_snapshot(HEAD, merge_base='f' * 40)
+
+        record(PR, 'reviewer', self.state_file, self.snapshot, True, True, 0, 0, self.report, run)
+
+        self.assertNotIn('reviewing', json.loads(self.state_file.read_text()))
+        self.assertEqual(self.triage()['verdict'], 'act')
+
     def test_a_late_run_keeps_the_newer_recorded_review(self):
         self.api.head = 'b' * 40
         self.write_snapshot('b' * 40)

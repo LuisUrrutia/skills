@@ -31,6 +31,8 @@ class FakeGitHub:
         self.move_head_after_write = False
         self.timeout_write = False
         self.reject_read_back = False
+        self.retarget_after_threads = False
+        self.fail_pr_read_after_write = False
         self.calls = []
 
     def call(self, endpoint, payload=None, paginate=False):
@@ -38,6 +40,8 @@ class FakeGitHub:
         if endpoint == 'user':
             return {'login': self.actor}
         if endpoint.endswith('/pulls/12'):
+            if self.fail_pr_read_after_write and self.writes():
+                raise ApproveError('simulated PR read failure')
             return {'state': self.pr_state, 'user': {'login': self.author}, 'head': {'sha': self.head},
                     'base': {'sha': self.base, 'ref': self.base_ref}}
         if '/compare/' in endpoint:
@@ -51,6 +55,8 @@ class FakeGitHub:
             nodes = ([{'id': 'PRRT_mine', 'isResolved': False, 'comments': {'nodes': [{'author': author}]}}]
                      if self.unresolved_mine else [])
             nodes.append({'id': 'PRRT_other', 'isResolved': False, 'comments': {'nodes': [{'author': {'login': 'other'}}]}})
+            if self.retarget_after_threads:
+                self.base_ref = 'release/other'
             return {'data': {'repository': {'pullRequest': {'reviewThreads': {
                 'pageInfo': {'hasNextPage': self.many_threads}, 'nodes': nodes}}}}}
         if endpoint.endswith('/reviews') and payload is not None:
@@ -86,7 +92,7 @@ class ApproveTests(unittest.TestCase):
         self.report = self.f.root / 'report.json'
         self.data = copy.deepcopy(REPORT)
         self.data['pr'].update(url='https://github.com/example-org/target/pull/12', head_sha=self.f.head,
-                               merge_base_sha=self.f.base)
+                               base_ref='baseline', merge_base_sha=self.f.base)
         self.data['outcome']['status'] = 'approved'
         self.data['findings'] = [f for f in self.data['findings'] if f['action'] == 'optional']
         self.data['questions'] = []
@@ -101,7 +107,8 @@ class ApproveTests(unittest.TestCase):
 
     def test_a_report_that_is_not_clean_or_not_this_review_refuses_before_any_call(self):
         cases = [({'questions': REPORT['questions']}, 'not supported'),
-                 ({'pr': {**self.data['pr'], 'head_sha': 'e' * 40}}, 'another PR, head or merge-base'),
+                 ({'pr': {**self.data['pr'], 'head_sha': 'e' * 40}}, 'another PR, head, base branch'),
+                 ({'pr': {**self.data['pr'], 'base_ref': 'release'}}, 'another PR, head, base branch'),
                  ({'coverage': []}, r"missing \['src/example.py'\]"),
                  ({'coverage': [{'path': 'src/example.py', 'status': 'reviewed'},
                                 {'path': 'src/other.py', 'status': 'reviewed'}]}, r"extra \['src/other.py'\]")]
@@ -147,7 +154,7 @@ class ApproveTests(unittest.TestCase):
         self.receipt.unlink()
         self.api = FakeGitHub(self.f)
         self.api.base, self.api.merge_base = 'b' * 40, 'c' * 40
-        with self.assertRaisesRegex(ApproveError, 'drifted'):
+        with self.assertRaisesRegex(ApproveError, 'merge-base changed'):
             self.approve()
 
     def test_drift_ownership_and_limits_block_before_writing(self):
@@ -192,7 +199,22 @@ class ApproveTests(unittest.TestCase):
 
     def test_a_head_that_moves_during_the_write_is_reported(self):
         self.api.move_head_after_write = True
-        self.assertTrue(self.approve()['head_moved_after_approval'])
+        self.assertEqual(self.approve()['moved_after_approval'], 'the PR head moved')
+
+    def test_a_retarget_during_the_preflight_reads_stops_before_writing(self):
+        self.api.retarget_after_threads = True
+        with self.assertRaisesRegex(ApproveError, 'base branch changed during the preflight'):
+            self.approve()
+        self.assertEqual(self.api.writes(), [])
+
+    def test_an_unreadable_pr_after_a_confirmed_approval_keeps_the_approval(self):
+        self.api.fail_pr_read_after_write = True
+
+        state = self.approve()
+
+        self.assertEqual(state['status'], 'APPROVED')
+        self.assertTrue(state['moved_after_approval'].startswith('unknown'))
+        self.assertNotIn('pending_operation', json.loads(self.receipt.read_text()))
 
     def test_a_receipt_from_another_actor_or_head_is_refused(self):
         self.receipt.write_text(json.dumps({'identity': {'target': {}, 'actor': 'reviewer'}}))

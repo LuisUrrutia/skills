@@ -45,7 +45,7 @@ summary { cursor: pointer; color: var(--muted); }
   font-size: 0.78rem; font-weight: 600; line-height: 1.6; vertical-align: middle; }
 .severity-blocker, .severity-high, .action-required, .outcome-not-approved,
 .engine-failed, .check-fail, .coverage-unreadable { color: var(--red); }
-.severity-med, .outcome-incomplete, .coverage-partial { color: var(--orange); }
+.severity-med, .outcome-incomplete, .outcome-approval-pending, .coverage-partial { color: var(--orange); }
 .severity-low, .basis-inferred { color: var(--yellow); }
 .outcome-approved, .engine-succeeded, .check-pass, .basis-stated { color: var(--green); }
 .action-optional, .status-new, .status-already-raised, .status-accepted-deferral, .check-not-run { color: var(--grey); }
