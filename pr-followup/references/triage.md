@@ -48,10 +48,10 @@ triage thread nor a delegated child:
    thread may already hold a stop from the user, and no T3 call hands the watch
    back atomically. Send that thread no message to make it arm: it is a
    top-level thread, so the user sees your message there as an incoming one.
-   When that run's triage verdict was `quiet` and T3 did not refuse its watch
-   call, tell the user instead that asking that thread to watch the PR retries
-   the watch. Arm the watch here, and report why, only when the launch failed
-   before it created a thread.
+   When that run's triage verdict was `quiet`, T3 did not refuse its watch call,
+   and a fresh read shows the PR still open, tell the user instead that asking
+   that thread to watch the PR retries the watch. Arm the watch here, and report
+   why, only when the launch failed before it created a thread.
 
 ## Route a wake
 
