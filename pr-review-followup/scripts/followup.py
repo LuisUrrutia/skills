@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Track one GitHub PR the reviewer reviewed with pr-review: which head has a report, and whether a wake needs one."""
+"""Track one GitHub PR the reviewer reviewed with pr-review: which comparison has a report, and whether a wake needs one."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +15,7 @@ from functools import wraps
 from pathlib import Path
 
 PR_QUERY = """query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){
-  state headRefOid baseRefName author{login}}}}"""
+  state headRefOid baseRefName baseRefOid author{login}}}}"""
 REVIEW_IN_PROGRESS = timedelta(hours=3)
 
 
@@ -92,20 +92,30 @@ def read_pr(target: dict, actor: str, api) -> dict:
         raise FollowupError("the reviewer authored this PR; follow it with pr-followup instead")
     mine = [r for r in api.call(target["prefix"] + "/reviews?per_page=100")
             if (r.get("user") or {}).get("login") == actor]
-    return {"state": pr["state"], "head": pr["headRefOid"], "base_ref": pr["baseRefName"], "author": author,
+    # A moved base tip can change the merge-base, and with it the diff, while head and base branch stay the same.
+    compare = api.call(f"repos/{target['owner']}/{target['repo']}/compare/{pr['baseRefOid']}...{pr['headRefOid']}")
+    merge_base = (compare.get("merge_base_commit") or {}).get("sha")
+    if not merge_base:
+        raise FollowupError("GitHub returned no merge-base for the PR's base and head")
+    return {"state": pr["state"], "head": pr["headRefOid"], "base_ref": pr["baseRefName"], "merge_base": merge_base,
+            "author": author,
             "pending_review": any(r.get("state") == "PENDING" for r in mine),
             "approved_head": any(r.get("state") == "APPROVED" and r.get("commit_id") == pr["headRefOid"] for r in mine)}
 
 
+def comparison(head: str, base_ref: str, merge_base: str) -> str:
+    return f"{head}@{base_ref}@{merge_base}"
+
+
 def summarize(pr: dict, data: dict) -> dict:
-    reviewed = data.get("reviewed") or {}
-    current = reviewed.get("head") == pr["head"] and reviewed.get("base_ref") == pr["base_ref"]
+    # Reviews are keyed by comparison, so a late run never replaces a newer one, and state from the
+    # comment-era helper, which kept no report, never counts as a review.
+    key = comparison(pr["head"], pr["base_ref"], pr["merge_base"])
+    review = (data.get("reviews") or {}).get(key)
     reviewing = data.get("reviewing") or {}
-    started = datetime.fromisoformat(reviewing["started_at"]) if reviewing else None
-    return {"current": current, "complete": current and reviewed.get("complete") is True,
-            "standing": reviewed.get("standing") if current else None,
-            "questions": reviewed.get("questions") if current else None,
-            "in_progress": reviewing.get("head") == pr["head"] and reviewing.get("base_ref") == pr["base_ref"]
+    started = datetime.fromisoformat(reviewing["started_at"]) if reviewing.get("started_at") else None
+    return {"review": review,
+            "in_progress": reviewing.get("comparison") == key
             and started is not None and datetime.now(timezone.utc) - started < REVIEW_IN_PROGRESS}
 
 
@@ -114,14 +124,14 @@ def state(url: str, actor: str, state_file: Path, api=None) -> dict:
     data = load_state(state_file, target, actor)
     pr = read_pr(target, actor, api or GitHub(target["host"]))
     view = summarize(pr, data)
+    review = view["review"]
     return {"pr": target["url"], "author": pr["author"], "state": pr["state"], "head": pr["head"],
-            "base_ref": pr["base_ref"], "reviewed": data.get("reviewed"), "review_current": view["current"],
-            "review_complete": view["complete"], "standing_required": view["standing"],
-            "open_questions": view["questions"], "review_in_progress": view["in_progress"],
+            "base_ref": pr["base_ref"], "merge_base": pr["merge_base"], "review": review,
+            "review_current": review is not None, "review_in_progress": view["in_progress"],
             "pending_review": pr["pending_review"], "approved_head": pr["approved_head"],
             "done": pr["approved_head"],
-            "clean_unapproved": view["complete"] and view["standing"] == 0 and view["questions"] == 0
-            and not pr["approved_head"], "reports": data.get("reports", [])}
+            "clean_unapproved": review is not None and review["clean"] and not pr["approved_head"],
+            "reports": data.get("reports", [])}
 
 
 def triage(url: str, actor: str, state_file: Path, api=None) -> dict:
@@ -138,45 +148,51 @@ def triage(url: str, actor: str, state_file: Path, api=None) -> dict:
         return verdict("stop", f"the PR is {pr['state'].lower()}")
     if pr["approved_head"]:
         return verdict("stop", "the reviewer approved this head")
-    if view["current"] or view["in_progress"]:
+    if view["review"] or view["in_progress"]:
         return verdict("quiet", None)
     # A pending review blocks only the approval, so the new head still gets its report.
-    return verdict("act", "the current head or base has no report and none is in progress")
+    return verdict("act", "the current head, base branch and merge-base have no report and none is in progress")
 
 
 @serialized
 def begin(url: str, actor: str, state_file: Path, head: str, api=None) -> dict:
-    """Mark a review of the current head and base as in progress."""
+    """Mark a review of the current comparison as in progress."""
     target = parse_pr(url)
     data = load_state(state_file, target, actor)
     pr = read_pr(target, actor, api or GitHub(target["host"]))
     if pr["head"] != head:
         raise FollowupError("the PR head moved; read the state again before reviewing")
-    data["reviewing"] = {"head": head, "base_ref": pr["base_ref"], "started_at": datetime.now(timezone.utc).isoformat()}
+    data["reviewing"] = {"comparison": comparison(head, pr["base_ref"], pr["merge_base"]),
+                         "started_at": datetime.now(timezone.utc).isoformat()}
     save(state_file, data)
     return data
 
 
 @serialized
-def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: bool, standing: int,
+def record(url: str, actor: str, state_file: Path, snapshot: Path, complete: bool, clean: bool, standing: int,
            questions: int, report: Path) -> dict:
     target = parse_pr(url)
     data = load_state(state_file, target, actor)
-    frozen = json.loads(snapshot.read_text())["target"]
+    manifest = json.loads(snapshot.read_text())
+    frozen = manifest["target"]
     if parse_pr(frozen["url"])["url"] != target["url"]:
         raise FollowupError("the review snapshot belongs to another PR")
     for name, value in (("standing", standing), ("questions", questions)):
         if type(value) is not int or value < 0:
             raise FollowupError(f"{name} must be a non-negative count")
+    if clean and not (complete and standing == 0 and questions == 0):
+        raise FollowupError("a clean review must be complete with no standing required finding or open question")
     if not report.is_file():
         raise FollowupError(f"no report at {report}; record the review only after its report rendered")
-    reviewing = data.get("reviewing") or {}
+    key = comparison(frozen["head"], frozen["base_name"], manifest["merge_base"])
     # A newer review's marker survives an older run that finishes late.
-    if reviewing.get("head") == frozen["head"] and reviewing.get("base_ref") == frozen["base_name"]:
+    if (data.get("reviewing") or {}).get("comparison") == key:
         data.pop("reviewing")
-    data["reviewed"] = {"head": frozen["head"], "base_ref": frozen["base_name"], "complete": complete,
-                        "standing": standing, "questions": questions, "report": str(report),
-                        "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest()}
+    data.setdefault("reviews", {})[key] = {
+        "head": frozen["head"], "base_ref": frozen["base_name"], "merge_base": manifest["merge_base"],
+        "complete": complete, "clean": clean, "standing": standing, "questions": questions, "report": str(report),
+        "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+        "recorded_at": datetime.now(timezone.utc).isoformat()}
     if str(report) not in (reports := data.setdefault("reports", [])):
         reports.append(str(report))
     save(state_file, data)
@@ -197,6 +213,7 @@ def main() -> int:
     start.add_argument("--head", required=True)
     mark.add_argument("--snapshot", required=True, type=Path)
     mark.add_argument("--complete", choices=("true", "false"), required=True)
+    mark.add_argument("--clean", choices=("true", "false"), required=True)
     mark.add_argument("--standing", required=True, type=int)
     mark.add_argument("--questions", required=True, type=int)
     mark.add_argument("--report", required=True, type=Path)
@@ -211,7 +228,7 @@ def main() -> int:
             output = begin(args.pr, args.actor, state_file, args.head)
         else:
             output = record(args.pr, args.actor, state_file, args.snapshot.resolve(), args.complete == "true",
-                            args.standing, args.questions, args.report.resolve())
+                            args.clean == "true", args.standing, args.questions, args.report.resolve())
         print(json.dumps(output, indent=2))
         return 0
     except (FollowupError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:

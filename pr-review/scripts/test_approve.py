@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -28,6 +29,8 @@ class FakeGitHub:
         self.lose_response = False
         self.fail_reads_after_write = False
         self.move_head_after_write = False
+        self.timeout_write = False
+        self.reject_read_back = False
         self.calls = []
 
     def call(self, endpoint, payload=None, paginate=False):
@@ -61,8 +64,12 @@ class FakeGitHub:
                 self.head = 'd' * 40
             if self.lose_response:
                 raise ApproveError('simulated lost response after approval')
+            if self.timeout_write:
+                raise subprocess.TimeoutExpired('gh', 120)
             return dict(review)
         if endpoint.endswith('/reviews/31'):
+            if self.reject_read_back:
+                raise RejectedError('HTTP 404: Not Found')
             return dict(self.reviews[-1])
         raise AssertionError((endpoint, payload))
 
@@ -83,6 +90,7 @@ class ApproveTests(unittest.TestCase):
         self.data['outcome']['status'] = 'approved'
         self.data['findings'] = [f for f in self.data['findings'] if f['action'] == 'optional']
         self.data['questions'] = []
+        self.data['coverage'] = [{'path': 'src/example.py', 'status': 'reviewed'}]
         self.write_report()
 
     def write_report(self):
@@ -93,7 +101,10 @@ class ApproveTests(unittest.TestCase):
 
     def test_a_report_that_is_not_clean_or_not_this_review_refuses_before_any_call(self):
         cases = [({'questions': REPORT['questions']}, 'not supported'),
-                 ({'pr': {**self.data['pr'], 'head_sha': 'e' * 40}}, 'another PR, head or merge-base')]
+                 ({'pr': {**self.data['pr'], 'head_sha': 'e' * 40}}, 'another PR, head or merge-base'),
+                 ({'coverage': []}, r"missing \['src/example.py'\]"),
+                 ({'coverage': [{'path': 'src/example.py', 'status': 'reviewed'},
+                                {'path': 'src/other.py', 'status': 'reviewed'}]}, r"extra \['src/other.py'\]")]
         for change, message in cases:
             with self.subTest(message=message):
                 self.data.update(copy.deepcopy(change))
@@ -161,13 +172,17 @@ class ApproveTests(unittest.TestCase):
         self.assertNotIn('pending_operation', json.loads(self.receipt.read_text()))
 
     def test_a_lost_response_is_settled_by_reading_the_actors_reviews(self):
-        self.api.lose_response = True
-        self.assertEqual(self.approve()['status'], 'APPROVED')
-        self.assertEqual(len(self.api.writes()), 1)
+        for flag in ('lose_response', 'timeout_write', 'reject_read_back'):
+            with self.subTest(flag=flag):
+                self.receipt.unlink(missing_ok=True)
+                self.api = FakeGitHub(self.f)
+                setattr(self.api, flag, True)
+                self.assertEqual(self.approve()['status'], 'APPROVED')
+                self.assertEqual(len(self.api.writes()), 1)
 
     def test_an_unreadable_outcome_keeps_its_marker_and_is_not_repeated(self):
         self.api.lose_response = self.api.fail_reads_after_write = True
-        with self.assertRaisesRegex(ApproveError, 'simulated read failure'):
+        with self.assertRaisesRegex(ApproveError, 'reviews are unreadable'):
             self.approve()
         self.assertEqual(json.loads(self.receipt.read_text())['pending_operation'], 'approve')
 

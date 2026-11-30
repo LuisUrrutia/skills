@@ -554,7 +554,7 @@ dedicated to one review, as in T3 Code, it titles it
 is found in any tracker. When the PR is not approved it starts
 `pr-review-followup` unless you ask for the review without follow-up.
 
-Reports are kept per head under `$HOME/Reviews` unless you name another directory.
+Reports are kept per head and merge-base under `$HOME/Reviews` unless you name another directory.
 Private repository profiles are resolved by `review-code-changes`.
 
 ### pr-review-followup
@@ -566,7 +566,7 @@ Keep a PR you reviewed covered until it is approved, merged or closed.
 In T3 Code, a follow-up thread on the newest Luna model, or Claude Haiku without
 Codex, watches the PR and hands each change that needs judgment to the model
 that started the follow-up; elsewhere it runs every 30 minutes by default. Each
-new head or base gets a full `pr-review` run with a new report, and `pr-review`
+new head, base branch or merge-base gets a full `pr-review` run with a new report, and `pr-review`
 approves the head once the review is clean. A clean review whose approval was
 refused, or an incomplete one, comes back to you. The follow-up itself writes
 nothing to GitHub. Your own PRs belong to `pr-followup`.

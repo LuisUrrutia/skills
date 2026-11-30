@@ -19,8 +19,8 @@ reason = "In the supervised PR 1982 follow-up session on 2026-10-07, a 15-minute
 where = ["SKILL.md#run-one-tick"]
 
 [[invariants]]
-rule = "Only a new head or base starts a review. Discussion on an unchanged head does not: a clean review whose approval was refused, or an incomplete review, ends the tick for the user, who may ask for another run."
-reason = "User decision of 2026-11-30 to regenerate the report on each new head. Re-reviewing an unchanged head on every comment was left out because the user did not ask for it and the follow-up was already the most expensive skill, as the invariant on the dedicated follow-up thread records."
+rule = "Only a new comparison starts a review: a new head, base branch or merge-base, the last read from GitHub's compare of the base tip and head. Reviews are recorded per comparison, so a late run never replaces a newer one, and state written before reports existed never counts as a review. Discussion on an unchanged comparison does not: a clean review whose approval was refused, or an incomplete review, ends the tick for the user, who may ask for another run."
+reason = "User decision of 2026-11-30 to regenerate the report on each new head. Re-reviewing an unchanged head on every comment was left out because the user did not ask for it and the follow-up was already the most expensive skill, as the invariant on the dedicated follow-up thread records. The merge-base, the per-comparison records and ignoring earlier state follow from the pre-publication review of 2026-11-30, which showed a moved merge-base, a late run and comment-era state each suppressing a needed report."
 where = ["SKILL.md#run-one-tick", "references/cadence.md#t3-code-watch", "scripts/followup.py"]
 
 [[invariants]]
@@ -69,7 +69,7 @@ reason = "User decision of 2026-11-20: 'prefiero que use gpt luna (sin hardcodea
 where = ["references/triage.md#start-it"]
 
 [[invariants]]
-rule = "The helper's triage command decides each wake without judgment and writes nothing. It stops on a closed or merged PR or the reviewer's approval of the head, and acts when the current head and base have no recorded review and none is in progress. The reviewer's unsubmitted review blocks only the approval, never the new head's report. A review that finishes late keeps the marker of a newer one in progress."
+rule = "The helper's triage command decides each wake without judgment and writes nothing. It stops on a closed or merged PR or the reviewer's approval of the head, and acts when the current comparison of head, base branch and merge-base has no recorded review and none is in progress. The reviewer's unsubmitted review blocks only the approval, never the new head's report. A review that finishes late keeps the marker of a newer one in progress."
 reason = "A cheap model routes safely only when code decides the verdict. The unsubmitted-review rule follows the user decision of 2026-11-30 that the report, not a GitHub write, is the follow-up's product."
 where = ["scripts/followup.py", "SKILL.md#run-one-tick", "references/triage.md#route-a-wake"]
 
@@ -98,4 +98,4 @@ coverage = "apps/server/src/orchestration-v2/pullRequestWatch.ts and PullRequest
 kind = "local"
 name = "pr-review"
 required = true
-role = "Full review of a new head with the reviewer as its intended actor: it writes the head's HTML report, approves a clean head and returns whether the review was complete, standing required findings, open questions and the snapshot and report paths."
+role = "Full review of a new head with the reviewer as its intended actor: it writes the comparison's HTML report, approves a clean head and returns whether the review was complete and clean, standing required findings, open questions and the snapshot and report paths."

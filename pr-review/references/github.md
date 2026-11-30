@@ -44,8 +44,8 @@ step 8 found holds no standing required point; a `nit:` or `suggestion:` label
 is not evidence, because the user may edit a published comment.
 
 Before any GitHub call the helper validates `report.json` with the renderer's
-rules and refuses unless it describes this snapshot's PR, head and merge-base
-and shows a clean review. It then submits one bodiless APPROVE review at the
+rules and refuses unless it describes this snapshot's PR, head and merge-base,
+lists exactly the frozen changed paths in `coverage`, and shows a clean review. It then submits one bodiless APPROVE review at the
 frozen head and reads it back. It refuses, before writing, when the login is
 not the actor, the actor authored the PR, the PR is not open, the head moved or
 the base branch changed, the merge-base with the frozen head changed (a moved
@@ -56,11 +56,13 @@ exists is recorded without a write. A lock on the receipt keeps a second run
 out, and `head_moved_after_approval` reports a push that landed during the
 write.
 
-The receipt records the operation before its write. A lost response is settled
-by reading the actor's reviews at the frozen head; only when that read also
-fails does `pending_operation` stay set and block reruns. Inspect the actor's
+The receipt records the operation before its write. A lost, timed-out or
+unreadable response to the write or its read-back is settled by reading the
+actor's reviews at the frozen head; only when that read also fails does
+`pending_operation` stay set and block reruns. Inspect the actor's
 reviews before reconciling that receipt, and never clear it on a guess. A
-definite HTTP 4xx rejection clears it and is reported as nothing written.
+definite HTTP 4xx rejection of the write itself clears it and is reported as
+nothing written.
 Claim the approval only from the read-back.
 
 Primary API contract checked for this adapter:

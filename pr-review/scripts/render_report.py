@@ -6,7 +6,9 @@ import argparse
 import html
 import json
 import re
+import os
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -16,6 +18,7 @@ ACTIONS = ("required", "optional")
 STATUSES = ("new", "already-raised", "accepted-deferral")
 BASES = ("stated", "inferred")
 OUTCOMES = {"approved": "Approved", "not-approved": "Not approved", "incomplete": "Incomplete review"}
+COVERAGE = ("reviewed", "partial", "unreadable")
 ROSTER = {"Codex", "Claude"}
 CSS = Path(__file__).resolve().parent.parent / "assets" / "report.css"
 
@@ -56,7 +59,7 @@ def one_of(value, choices, where: str) -> str:
 
 def validate(report: dict) -> dict:
     fields(report, "report", {"pr", "generated_at", "outcome", "business_context", "findings", "questions",
-                              "checks", "coverage_gaps", "engines", "feedback_complete"})
+                              "checks", "coverage", "engines", "feedback_complete"})
     pr = fields(report["pr"], "pr", {"url", "number", "title", "author", "repository", "base_ref", "merge_base_sha",
                                      "head_ref", "head_sha"})
     match = re.fullmatch(r"https://[^/]+/[^/]+/[^/]+/pull/(\d+)", str(pr["url"]))
@@ -139,8 +142,17 @@ def validate(report: dict) -> dict:
         one_of(check["result"], ("pass", "fail", "not-run"), f"checks[{i}].result")
         text(check["command"], f"checks[{i}].command")
         text(check["outcome"], f"checks[{i}].outcome")
-    for i, gap in enumerate(items(report["coverage_gaps"], "coverage_gaps")):
-        text(gap, f"coverage_gaps[{i}]")
+    paths = set()
+    for i, entry in enumerate(items(report["coverage"], "coverage")):
+        where = f"coverage[{i}]"
+        fields(entry, where, {"path", "status"}, {"note"})
+        if text(entry["path"], f"{where}.path") in paths:
+            raise ReportError(f"{where}.path repeats {entry['path']}")
+        paths.add(entry["path"])
+        if one_of(entry["status"], COVERAGE, f"{where}.status") != "reviewed":
+            text(entry.get("note"), f"{where}.note")
+        else:
+            text(entry.get("note"), f"{where}.note", optional=True)
     for i, engine in enumerate(items(report["engines"], "engines")):
         fields(engine, f"engines[{i}]", {"name", "status", "detail"})
         text(engine["name"], f"engines[{i}].name")
@@ -170,9 +182,13 @@ def approval_blockers(report: dict) -> list[str]:
         blockers.append("a required finding stands")
     if report["questions"]:
         blockers.append("a decisive question is open")
-    if report["coverage_gaps"]:
+    if gaps(report):
         blockers.append("changed paths were not fully reviewed")
     return blockers
+
+
+def gaps(report: dict) -> list[dict]:
+    return [entry for entry in report["coverage"] if entry["status"] != "reviewed"]
 
 
 def inline(value: str) -> str:
@@ -300,8 +316,11 @@ def render(report: dict, css: str) -> str:
         out.append("<h3>Checks</h3><ul>" + "".join(
             f"<li>{badge('check', c['result'])} <code>{html.escape(c['command'])}</code> {inline(c['outcome'])}</li>"
             for c in report["checks"]) + "</ul>")
-    if report["coverage_gaps"]:
-        out.append("<h3>Coverage gaps</h3><ul>" + "".join(f"<li>{inline(g)}</li>" for g in report["coverage_gaps"]) + "</ul>")
+    out.append(f"<h3>Coverage</h3><p>{len(report['coverage']) - len(gaps(report))} of {len(report['coverage'])} "
+               "changed path(s) fully reviewed.</p>")
+    if gaps(report):
+        out.append("<ul>" + "".join(f"<li>{badge('coverage', g['status'])} <code>{html.escape(g['path'])}</code> "
+                                    f"{inline(g['note'])}</li>" for g in gaps(report)) + "</ul>")
     out.append("</section></main>\n</body>\n</html>\n")
     return "\n".join(out)
 
@@ -315,9 +334,16 @@ def main() -> int:
         report = validate(json.loads(args.input.read_text()))
         page = render(report, CSS.read_text())
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = args.output.with_suffix(".tmp")
-        temporary.write_text(page)
-        temporary.replace(args.output)
+        # A per-run temporary file keeps concurrent renders from replacing each other's source.
+        descriptor, temporary = tempfile.mkstemp(dir=args.output.parent, prefix=args.output.name + ".", suffix=".tmp")
+        try:
+            with os.fdopen(descriptor, "w") as handle:
+                handle.write(page)
+            os.chmod(temporary, 0o644)
+            os.replace(temporary, args.output)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
         print(json.dumps({"output": str(args.output.resolve())}))
         return 0
     except (ReportError, OSError, ValueError, KeyError, TypeError) as error:

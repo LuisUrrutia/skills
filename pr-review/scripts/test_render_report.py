@@ -43,7 +43,7 @@ REPORT = {
     'questions': [{'id': 'Q1', 'location': 'src/pay.ts', 'question': 'Can the gateway replay a charge?',
                    'needed_evidence': 'The gateway idempotency contract.'}],
     'checks': [{'result': 'pass', 'command': 'pnpm test', 'outcome': '42 tests passed.'}],
-    'coverage_gaps': [],
+    'coverage': [{'path': 'src/old.ts', 'status': 'reviewed'}, {'path': 'src/pay.ts', 'status': 'reviewed'}],
     'feedback_complete': True,
     'engines': [{'name': 'Codex', 'status': 'succeeded', 'detail': 'xhigh, 12 min.'},
                 {'name': 'Claude', 'status': 'succeeded', 'detail': 'xhigh, 15 min.'}],
@@ -89,7 +89,8 @@ class RenderReportTests(unittest.TestCase):
         cases = [('questions', REPORT['questions'], 'question'),
                  ('findings', REPORT['findings'], 'required finding'),
                  ('feedback_complete', False, 'feedback'),
-                 ('coverage_gaps', ['src/pay.ts was unreadable.'], 'not fully reviewed'),
+                 ('coverage', [{'path': 'src/pay.ts', 'status': 'unreadable', 'note': 'Binary diff.'}],
+                  'not fully reviewed'),
                  ('engines', REPORT['engines'][:1], 'Codex and Claude'),
                  ('engines', [REPORT['engines'][0], {**REPORT['engines'][1], 'status': 'failed'}], 'Codex and Claude')]
         for field, value, message in cases:
@@ -133,7 +134,9 @@ class RenderReportTests(unittest.TestCase):
                  (('pr', 'number'), 13, 'whose number is pr.number'),
                  (('findings', 0, 'evidence'), [], 'at least one entry'),
                  (('business_context', 'points', 0, 'sources'), [['S1']], 'source IDs'),
-                 (('business_context', 'sources'), [{'id': 'S1', 'label': 'a'}, {'id': 'S1', 'label': 'b'}], 'repeats')]
+                 (('business_context', 'sources'), [{'id': 'S1', 'label': 'a'}, {'id': 'S1', 'label': 'b'}], 'repeats'),
+                 (('coverage', 1, 'status'), 'partial', 'note must be'),
+                 (('coverage', 1, 'path'), 'src/old.ts', 'path repeats')]
         for path, value, message in cases:
             with self.subTest(message=message):
                 report = copy.deepcopy(REPORT)
@@ -155,6 +158,7 @@ class RenderReportTests(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(output.read_text().startswith('<!doctype html>'))
+            self.assertEqual(sorted(p.name for p in output.parent.iterdir()), ['pr-12.html'])
 
             source.write_text(json.dumps({**REPORT, 'findings': 'none'}))
             result = subprocess.run([sys.executable, SCRIPT, '--input', source, '--output', output],

@@ -122,28 +122,30 @@ existing authorization; suggestions grant no additional permission.
    fully reviewed, no supported required finding stands (accepted deferrals
    aside), no decisive question is open, and no unresolved thread of the actor
    holds a standing required point. Optional findings never block it. A clean
-   review's outcome is `approved` until step 11 says otherwise; a failed engine
+   review's outcome is `approved` until step 12 says otherwise; a failed engine
    or unread feedback makes it `incomplete`, and any other unclean review
    `not-approved`.
 10. **Write `report.json`.** Follow [report.md](references/report.md): build it
     from the business context, `review.md`, the ledger and the step 8 statuses,
     with the step 9 outcome. Keep every supported finding, optional ones
     included; engine names, failures and coverage gaps belong in the report.
-11. **Approve a clean review.** Read [github.md](references/github.md) and run
+11. **Render the report** as report.md directs, before any approval, so an
+    approved head always has its report.
+12. **Approve a clean review.** Read [github.md](references/github.md) and run
     `scripts/approve.py` with that `report.json` under the intended actor's
     token binding, listing the threads step 8 found nonblocking. It refuses
-    unless the report validates as clean for this snapshot. When it refuses or
-    fails, set the outcome to `not-approved` with the exact reason in its
-    summary.
-12. **Render the report** as report.md directs.
+    unless the report validates as clean for this snapshot and covers exactly
+    its changed paths. When it refuses or fails, set the outcome to
+    `not-approved` with the exact reason in its summary and render again.
 13. **Report the observed result.** Give the report's absolute path and, where
     the host can display an HTML file (T3: `html_preview`, then `html_render`),
     show it. Then give the PR URL, the outcome and, for an approval, its
     read-back, including a head that moved during it; standing required
     findings and questions by class; engine failures and coverage gaps. When
     the PR was not approved, start `pr-review-followup` on this PR, passing the
-    PR URL, actor, snapshot path, report path, whether the review was complete,
-    and the counts of standing required findings and open questions, unless
+    PR URL, actor, snapshot path, report path, whether the review was complete
+    and whether it was clean, and the counts of standing required findings and
+    open questions, unless
     `pr-review-followup` ran this review or the user asked for the review
     without follow-up. A delegated child returns this handoff to its parent.
     When `pr-review-followup` ran it, return those values instead.

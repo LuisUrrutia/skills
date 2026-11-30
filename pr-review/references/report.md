@@ -45,7 +45,7 @@ guess as the reason.
   }],
   "questions": [{"id": "Q1", "location": "...", "question": "...", "needed_evidence": "..."}],
   "checks": [{"result": "pass | fail | not-run", "command": "...", "outcome": "..."}],
-  "coverage_gaps": ["each changed path reviewed only partially or unreadable, with why"],
+  "coverage": [{"path": "src/file.ts", "status": "reviewed | partial | unreadable", "note": "why, unless reviewed"}],
   "feedback_complete": true,
   "engines": [{"name": "Codex | Claude", "status": "succeeded | failed", "detail": "model, effort, elapsed time or failure"}]
 }
@@ -55,25 +55,28 @@ Take findings, questions, checks and coverage from the validated `review.md`
 and the ledger, one entry per verified root cause with every verified site in
 `locations` and at least one evidence entry; `side` defaults to `RIGHT`, and a
 finding without a line, such as the PR title, has no `line` or no locations.
-`feedback` is required unless the status is `new`. `feedback_complete` is false
+`coverage` carries one entry per path of the frozen `changed-paths.json`, with
+the status `review.md` records. `feedback` is required unless the status is
+`new`. `feedback_complete` is false
 when any feedback channel stayed unreadable after recovery. Text fields render
 `code` spans and escape everything else.
 
 The script refuses an `approved` outcome unless both engines succeeded,
-feedback is complete, `coverage_gaps` is empty, no required finding stands
-outside accepted deferrals and no question is open; it refuses `incomplete`
-unless an engine failed or feedback is incomplete. `approve.py` applies the
-same check before it writes.
+feedback is complete, every `coverage` entry is `reviewed`, no required finding
+stands outside accepted deferrals and no question is open; it refuses
+`incomplete` unless an engine failed or feedback is incomplete. `approve.py`
+applies the same check before it writes and also refuses unless `coverage`
+lists exactly the frozen changed paths.
 
 ## Render and deliver
 
 ```bash
 python3 "$SKILL_DIR/scripts/render_report.py" --input "$SCRATCHPAD/report.json" \
-  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>.html"
+  --output "$REPORT_DIR/<host>-<owner>-<repo>-pr-<number>-<head12>-<merge-base12>.html"
 ```
 
 `$REPORT_DIR` is the directory the user or the follow-up names, otherwise
-`$HOME/Reviews`. Each head keeps its own file; a rerun of the same head
-replaces that head's file. The page is self-contained and opens offline. A
+`$HOME/Reviews`. Each comparison of a head and merge-base keeps its own file; a
+rerun of the same comparison replaces its file. The page is self-contained and opens offline. A
 nonzero exit names the field to fix; no report exists until it exits 0. Keep
 the report local: publishing it anywhere else needs the user's request.

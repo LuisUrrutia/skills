@@ -13,6 +13,7 @@ from followup import FollowupError, begin, record, state, triage
 
 PR = 'https://github.com/example-org/api/pull/12'
 HEAD = 'a' * 40
+MERGE_BASE = 'd' * 40
 
 
 class FakeGitHub:
@@ -22,6 +23,7 @@ class FakeGitHub:
         self.pr_state = 'OPEN'
         self.head = HEAD
         self.base_ref = 'main'
+        self.merge_base = MERGE_BASE
         self.reviews = []
         self.calls = []
 
@@ -32,7 +34,9 @@ class FakeGitHub:
         if endpoint == 'graphql':
             return {'data': {'repository': {'pullRequest': {
                 'state': self.pr_state, 'headRefOid': self.head, 'baseRefName': self.base_ref,
-                'author': {'login': self.author}}}}}
+                'baseRefOid': 'e' * 40, 'author': {'login': self.author}}}}}
+        if endpoint == f"repos/example-org/api/compare/{'e' * 40}...{self.head}":
+            return {'merge_base_commit': {'sha': self.merge_base}}
         if endpoint.endswith('/reviews?per_page=100'):
             return self.reviews
         raise AssertionError((endpoint, payload))
@@ -50,28 +54,31 @@ class FollowupTests(unittest.TestCase):
         self.report.write_text('<!doctype html>')
         self.api = FakeGitHub()
 
-    def write_snapshot(self, head, base='main', url=PR):
-        self.snapshot.write_text(json.dumps({'target': {'url': url, 'head': head, 'base_name': base}}))
+    def write_snapshot(self, head, base='main', url=PR, merge_base=MERGE_BASE):
+        self.snapshot.write_text(json.dumps({'target': {'url': url, 'head': head, 'base_name': base},
+                                             'merge_base': merge_base}))
 
     def triage(self):
         return triage(PR, 'reviewer', self.state_file, self.api)
 
-    def record(self, complete=True, standing=0, questions=0, report=None):
-        return record(PR, 'reviewer', self.state_file, self.snapshot, complete, standing, questions, report or self.report)
+    def record(self, complete=True, clean=None, standing=0, questions=0, report=None):
+        clean = complete and not standing and not questions if clean is None else clean
+        return record(PR, 'reviewer', self.state_file, self.snapshot, complete, clean, standing, questions,
+                      report or self.report)
 
     def test_a_handed_over_review_needs_no_second_run(self):
         self.record(standing=1)
 
         self.assertEqual(self.triage()['verdict'], 'quiet')
         view = state(PR, 'reviewer', self.state_file, self.api)
-        self.assertEqual((view['review_current'], view['standing_required'], view['reports']),
+        self.assertEqual((view['review_current'], view['review']['standing'], view['reports']),
                          (True, 1, [str(self.report)]))
         self.assertEqual([p for _, p in self.api.calls if p and 'query' not in p], [])
 
-    def test_a_new_follow_up_acts_then_a_new_head_or_base_acts_again(self):
+    def test_a_new_follow_up_acts_then_a_new_head_base_or_merge_base_acts_again(self):
         self.assertEqual(self.triage()['verdict'], 'act')
         self.record(standing=1)
-        for field, value in (('head', 'b' * 40), ('base_ref', 'release')):
+        for field, value in (('head', 'b' * 40), ('base_ref', 'release'), ('merge_base', 'f' * 40)):
             with self.subTest(field=field):
                 self.api = FakeGitHub()
                 setattr(self.api, field, value)
@@ -102,8 +109,32 @@ class FollowupTests(unittest.TestCase):
 
         self.record(standing=1)
 
-        self.assertEqual(json.loads(self.state_file.read_text())['reviewing']['head'], 'b' * 40)
+        self.assertTrue(json.loads(self.state_file.read_text())['reviewing']['comparison'].startswith('b' * 40))
         self.assertEqual(self.triage()['verdict'], 'quiet')
+
+    def test_a_late_run_keeps_the_newer_recorded_review(self):
+        self.api.head = 'b' * 40
+        self.write_snapshot('b' * 40)
+        self.record()
+        self.write_snapshot(HEAD)
+
+        self.record(standing=1)
+
+        self.assertEqual(self.triage()['verdict'], 'quiet')
+        self.assertTrue(state(PR, 'reviewer', self.state_file, self.api)['clean_unapproved'])
+
+    def test_state_from_the_comment_era_helper_does_not_count_as_a_report(self):
+        self.state_file.write_text(json.dumps({'pr': PR, 'actor': 'reviewer', 'reviewed': {
+            'head': HEAD, 'base_ref': 'main', 'complete': True, 'standing': 0, 'questions': 0}}))
+
+        self.assertEqual(self.triage()['verdict'], 'act')
+        self.assertFalse(state(PR, 'reviewer', self.state_file, self.api)['clean_unapproved'])
+
+    def test_only_a_clean_review_is_reported_clean(self):
+        self.record(clean=False)
+        self.assertFalse(state(PR, 'reviewer', self.state_file, self.api)['clean_unapproved'])
+        with self.assertRaisesRegex(FollowupError, 'clean review must be complete'):
+            self.record(standing=1, clean=True)
 
     def test_stop_verdicts_and_a_clean_review_left_unapproved(self):
         self.record()

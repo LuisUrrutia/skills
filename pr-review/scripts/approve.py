@@ -66,13 +66,20 @@ def save(path: Path, state: dict) -> None:
     temporary.replace(path)
 
 
-def check_report(report: dict, manifest: dict) -> None:
-    """The report must describe this frozen review and show it clean before anything is written."""
+UNCERTAIN = (ApproveError, subprocess.TimeoutExpired, json.JSONDecodeError)
+
+
+def check_report(report: dict, manifest: dict, changed_paths: list[str]) -> None:
+    """The report must describe this frozen review, cover every frozen changed path and show it clean before anything is written."""
     validate(report)
     target, pr = manifest["target"], report["pr"]
     if (pr["url"].rstrip("/") != target["url"].rstrip("/") or pr["head_sha"] != target["head"]
             or pr["merge_base_sha"] != manifest["merge_base"]):
         raise ApproveError("report.json describes another PR, head or merge-base than the snapshot")
+    covered = sorted(entry["path"] for entry in report["coverage"])
+    if covered != sorted(changed_paths):
+        missing, extra = sorted(set(changed_paths) - set(covered)), sorted(set(covered) - set(changed_paths))
+        raise ApproveError(f"report.json coverage does not match the frozen changed paths: missing {missing}, extra {extra}")
     if blockers := approval_blockers(report):
         raise ApproveError(f"the review is not clean: {'; '.join(blockers)}")
 
@@ -91,7 +98,8 @@ def approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblocking
 def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblocking_threads: list[str], api) -> dict:
     manifest = verify(snapshot)
     target = manifest["target"]
-    check_report(json.loads(report.read_text()), manifest)
+    # verify() hashed changed-paths.json with the other frozen inputs.
+    check_report(json.loads(report.read_text()), manifest, json.loads((snapshot.parent / "changed-paths.json").read_text()))
     api = api or GitHub(target["host"])
     prefix = f"repos/{target['repository']}/pulls/{target['number']}"
     identity = {"target": target, "actor": actor}
@@ -141,27 +149,39 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
                                "the user decides whether to resolve them")
         return reviews
 
+    def existing_approval():
+        return next((r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
+                     if r.get("user", {}).get("login") == actor and r.get("state") == "APPROVED"
+                     and r.get("commit_id") == target["head"]), None)
+
     reviews = preflight()
     review = next((r for r in reviews if r.get("state") == "APPROVED" and r.get("commit_id") == target["head"]), None)
     if review is None:
         state["pending_operation"] = "approve"
         save(receipt, state)
+        created, failure = None, None
         try:
             created = api.call(prefix + "/reviews", {"commit_id": target["head"], "event": "APPROVE"})
-            review = api.call(prefix + f"/reviews/{created['id']}")
         except RejectedError:
             state.pop("pending_operation", None)
             save(receipt, state)
             raise
-        except ApproveError:
-            # A lost response is settled by the actor's reviews; the marker stays only when that read fails too.
-            review = next((r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
-                           if r.get("user", {}).get("login") == actor and r.get("state") == "APPROVED"
-                           and r.get("commit_id") == target["head"]), None)
-            if review is None:
-                state.pop("pending_operation", None)
-                save(receipt, state)
-                raise
+        except UNCERTAIN as error:
+            failure = error
+        # A lost or unreadable response is settled by the actor's reviews; the marker stays only when no read works.
+        try:
+            review = (api.call(prefix + f"/reviews/{created['id']}")
+                      if isinstance(created, dict) and created.get("id") else existing_approval())
+        except UNCERTAIN:
+            try:
+                review = existing_approval()
+            except UNCERTAIN as error:
+                raise ApproveError("approval outcome is uncertain and the actor's reviews are unreadable; "
+                                   "pending_operation stays set") from error
+        if review is None:
+            state.pop("pending_operation", None)
+            save(receipt, state)
+            raise ApproveError(f"no approval was written: {failure or 'GitHub returned no review'}")
         if (review.get("state") != "APPROVED" or review.get("commit_id") != target["head"]
                 or review.get("user", {}).get("login") != actor or (review.get("body") or "")):
             raise ApproveError("approval did not read back as the actor's bodiless APPROVED review at the frozen head")

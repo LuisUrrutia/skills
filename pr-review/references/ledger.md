@@ -84,6 +84,7 @@ remaining premise.
 Write canonical `review.md` using the resolved auditor's grammar, carrying the
 combined Review basis, Class/Action/Recommendation, questions, checks and actual
 coverage. Validate it against the frozen inventory. Separately reconcile its
-finding IDs to ledger sources and each verified site to `report.json`.
+finding IDs to ledger sources, each verified site and each path's coverage to
+`report.json`.
 Only then reconcile external feedback and prior dispositions, revalidate affected
 conclusions and set each finding's Report status.

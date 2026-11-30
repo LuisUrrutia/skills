@@ -48,32 +48,36 @@ or `logout`: every session on the machine shares the active account.
 
 ## Run one tick
 
-1. **Read the state** with `state`. It reports the PR author, state, head and
-   base branch; whether the recorded review covers this head and base, was
-   complete, and left standing required findings or open questions; whether a
-   review is in progress; whether the reviewer approved this head
-   (`done`), has an unsubmitted review, or holds a clean review the approval
-   refused (`clean_unapproved`); and every report path so far.
+1. **Read the state** with `state`. It reports the PR author, state, head,
+   base branch and merge-base; the recorded review of that comparison, if any,
+   with whether it was complete and clean and its counts of standing required
+   findings and open questions; whether a review is in progress; whether the
+   reviewer approved this head (`done`), has an unsubmitted review, or holds a
+   clean review the approval refused (`clean_unapproved`); and every report path
+   so far. State from a follow-up that predates reports never counts as a review.
 2. **Stop or wait.**
    - `done`, or a merged or closed PR: report the outcome and the latest report
      path.
-   - A review in progress on this head and base: report it in one line; it is
+   - A review in progress on this comparison: report it in one line; it is
      not started twice.
-   - A review that covers this head and base: report it in one line. An
+   - A review that covers this comparison: report it in one line. An
      incomplete one waits for the user, who may ask to run it again.
 3. **Review the new head.** Run `begin --head "$HEAD"`, then `pr-review` as a
    full review of the current head, with the reviewer as its intended actor
    under the same binding, the directory of the previous report as its report
    directory, and word that this follow-up runs it. An unsubmitted review of
    the reviewer does not stop the review; it blocks only the approval. Then
-   `record --snapshot "$SNAPSHOT" --complete "$COMPLETE" --standing "$STANDING"
-   --questions "$QUESTIONS" --report "$REPORT"` with the snapshot path, report
-   path and results that run returned. `--complete` is true only when both
-   engines succeeded and existing feedback was read completely; `--standing`
-   counts the supported required findings that still stand, accepted
-   deferrals aside; `--questions` counts open decisive questions. A run that
-   fails before its report renders is reported once and retried by the next
-   tick after the in-progress window, or sooner with `begin` when the user asks.
+   `record --snapshot "$SNAPSHOT" --complete "$COMPLETE" --clean "$CLEAN"
+   --standing "$STANDING" --questions "$QUESTIONS" --report "$REPORT"` with the
+   snapshot path, report path and results that run returned. `--complete` is
+   true only when both engines succeeded and existing feedback was read
+   completely; `--clean` is pr-review's clean verdict, which also needs full
+   coverage of every changed path; `--standing` counts the supported required
+   findings that still stand, accepted deferrals aside; `--questions` counts
+   open decisive questions. A run that fails before its report renders is
+   reported once. A scheduled tick retries it after the in-progress window; in
+   the T3 Code watch, which has no timer, it waits for a new invocation, and
+   `begin` retries it sooner when the user asks.
 4. **Report the tick** in the user's language: the new report's absolute path,
    whether the head was approved and, when not, why, and what changed since the
    previous report. Then keep or stop waiting as cadence.md describes.

@@ -17,14 +17,14 @@ below instead. A triage thread's wake follows that file. Any other wake runs one
   events below wait for another wake or invocation.
 - It wakes on others' comments and reviews, check results, a push without checks,
   conflicts and closure. It never wakes on a base change, a merge or time
-  passing. Each tick rechecks the head, base and PR state; a merge ends the watch
+  passing. Each tick rechecks the head, base branch, merge-base and PR state; a merge ends the watch
   silently, so report it when next invoked.
 - A watched thread stays out of the user's inbox, so unwatch before reporting a
   tick that ends for the user: approval, `done`, a closed PR, a new blocker that
   needs the user, such as an incomplete review or a clean review whose approval
   was refused (`clean_unapproved`), or progress that waits only on time or an
   event the watch never reports, such as retrying a review that failed before
-  recording. A blocker already reported and unchanged since the user's reply
+  recording, which then waits for the user to invoke the follow-up again. A blocker already reported and unchanged since the user's reply
   ends the tick waiting instead.
 - If arming fails, report why and schedule ticks as below.
 - Its comment-only stop is a loop guard: find the cause, such as a bot

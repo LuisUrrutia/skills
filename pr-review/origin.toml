@@ -29,7 +29,7 @@ reason = "User decision of 2026-11-30: 'ya no da comentarios', with no GitHub wr
 where = ["SKILL.md#pr-review", "references/github.md#approve", "scripts/approve.py"]
 
 [[invariants]]
-rule = "The PR is approved only when the review is clean: both engines succeeded, existing feedback was read completely, every changed path was fully reviewed, no supported required finding stands outside accepted deferrals, no decisive question is open, and no unresolved thread of the actor holds a standing required point. scripts/approve.py enforces this in code by validating report.json against the snapshot before any write, and also refuses a moved head, a retargeted base, a changed merge-base, the actor's unsubmitted review, the actor's unlisted unresolved threads, a closed PR or a partial thread view."
+rule = "The PR is approved only when the review is clean: both engines succeeded, existing feedback was read completely, every changed path was fully reviewed, no supported required finding stands outside accepted deferrals, no decisive question is open, and no unresolved thread of the actor holds a standing required point. scripts/approve.py enforces this in code by validating report.json, with one coverage entry per frozen changed path, against the snapshot before any write, and also refuses a moved head, a retargeted base, a changed merge-base, the actor's unsubmitted review or unlisted unresolved threads, a closed PR or a partial thread view."
 reason = "User decision of 2026-10-07 to approve only a complete and clean review, kept by the 2026-11-30 decision to approve when clean. The gate lives in code because the approval is the skill's only GitHub write and no later step can undo it."
 where = ["SKILL.md#approve-and-report", "references/github.md#approve", "scripts/approve.py"]
 
@@ -39,8 +39,8 @@ reason = "User decision of 2026-10-27, after a follow-up kept listing a lone `su
 where = ["SKILL.md#run-and-reconcile", "SKILL.md#approve-and-report", "references/github.md#approve"]
 
 [[invariants]]
-rule = "The result is one self-contained HTML file per reviewed head, kept on the local machine in the directory the user or the follow-up names or $HOME/Reviews, and published elsewhere only on the user's request; a rerun of the same head replaces its file. It opens with the business context, then a summary by class and severity, the findings grouped by the auditor's Class with severity, required or optional action and status, open questions, and the review basis."
-reason = "User decision of 2026-11-30: a categorized HTML report of what the review found, opening with the business context, kept as a local file, with findings grouped by class and their severity. One file per head keeps a follow-up from overwriting an earlier report."
+rule = "The result is one self-contained HTML file per reviewed head and merge-base, rendered before any approval and kept locally in the directory the user or the follow-up names or $HOME/Reviews; it is published elsewhere only on the user's request, and a rerun of the same comparison replaces its file. It opens with the business context, then a summary by class and severity, the findings grouped by the auditor's Class with severity, required or optional action and status, open questions, and the review basis."
+reason = "User decision of 2026-11-30: a categorized HTML report of what the review found, opening with the business context, kept as a local file, with findings grouped by class and their severity. One file per comparison keeps a follow-up from overwriting an earlier report, including a concurrent review of the same head against a moved base. Rendering before approving follows from the follow-up invariant that a head gets its report before it can be approved."
 where = ["SKILL.md#approve-and-report", "references/report.md", "scripts/render_report.py", "assets/report.css"]
 
 [[invariants]]
