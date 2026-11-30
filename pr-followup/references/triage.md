@@ -46,8 +46,12 @@ triage thread nor a delegated child:
    watch, the checkout and every later Drive turn. Otherwise report the link,
    that run's result, and that nothing watches the PR, and arm nothing: that
    thread may already hold a stop from the user, and no T3 call hands the watch
-   back atomically. Arm the watch here, and report why, only when the launch
-   failed before it created a thread.
+   back atomically. Send that thread no message to make it arm: it is a
+   top-level thread, so the user sees your message there as an incoming one.
+   When that run's triage verdict was `quiet` and T3 did not refuse its watch
+   call, tell the user instead that asking that thread to watch the PR retries
+   the watch. Arm the watch here, and report why, only when the launch failed
+   before it created a thread.
 
 ## Route a wake
 
@@ -70,8 +74,8 @@ verdict, unless the route ended Drive.
    awaits approval: delegate one Drive turn.
 5. Otherwise run `triage`. When it exits nonzero, run it once more; a second
    failure unwatches and reports the exact message. Then follow its verdict:
-   - `quiet`: end the turn without a message; the watch stays on. A quiet
-     verdict never delegates.
+   - `quiet`: end the turn without a message, calling `watch_pull_request`
+     last when no watch is on. A quiet verdict never delegates.
    - `act` or `stop`: delegate one Drive turn.
 6. Delegate with `delegate_task`: `mode: async`, `role: implementation`,
    `isolation: shared`, the acting model as `target`, and a task naming the PR

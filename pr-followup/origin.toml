@@ -87,6 +87,11 @@ rule = "scripts/triage.py acts only on a PR state no Drive turn has judged: head
 reason = "T3 Code wakes on failed checks, on the required checks passing and when all checks finish, and each can carry reviewer output or decide readiness, while running states change no decision. An edit to any comment can be delivered as a wake, so no list is truncated. Recording before the final snapshot keeps events that arrive during a turn from being marked as judged."
 where = ["scripts/triage.py", "references/triage.md"]
 
+[[invariants]]
+rule = "A quiet verdict ends the follow-up thread's turn without delegating, and calls watch_pull_request last when no watch is on. When the follow-up thread's first run ends without a watch, the acting thread reports that in its own thread and sends the follow-up thread no message; when that run's triage verdict was quiet, so the PR is open and Drive waits, and T3 did not refuse its watch call, the acting thread tells the user that asking the follow-up thread to watch the PR retries the watch, since that message is delegated and delegating attempts the watch."
+reason = "On 2026-11-30, for PR https://github.com/LuisUrrutia/skills/pull/90, a gpt-6-luna follow-up thread's first turn got a quiet verdict and ended without a watch, following the quiet branch's 'the watch stays on' although none was on. The acting thread then sent it a corrective t3_thread_send. t3_thread_launch creates a top-level thread, so the user saw that message there as an incoming one, asked where it came from, and asked that such messages stay out of it. t3_thread_send has no mode the user does not see."
+where = ["references/triage.md#start-it", "references/triage.md#route-a-wake"]
+
 [[sources]]
 id = "pstack-pr-followup"
 author = "Lauren Tan / pstack"
