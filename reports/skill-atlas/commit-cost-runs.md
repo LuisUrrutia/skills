@@ -95,8 +95,10 @@ v3, whose delegated usage is not counted.
 - Against v0, v9 cost 17% less as measured and 24% less at 280k context; f2 cost
   38% less in both. Each cost less than v0 in all 6 runs paired by scenario and
   replicate.
-- The final arm cost 11% less than v0 as measured and 21% less at 280k context,
-  less than v0 in all 6 paired runs. It matched v9 on S1; on S2 it cost more
+- The final arm cost 11% less than v0 as measured and 21% less at 280k context.
+  It cost less than v0 in 4 of the 6 paired runs as measured and in all 6 at
+  280k context: both S2 runs cost more as measured, $0.376 against $0.349 and
+  $0.364 against $0.353. It matched v9 on S1; on S2 it cost more than v9
   because the script refuses named paths while other entries are staged, so
   both runs committed the staged typo fix with `--staged` before the pricing fix.
 - v6, the batching with its review fixes, cost 8% less than v0 at 280k context.
