@@ -23,19 +23,21 @@ SHA-256 of each arm's staged `SKILL.md`; `references/` is the same in every arm.
 | v6 | v5 after review: a recorded baseline gates the batched commit, and unborn branches are handled | `0d2b97df1c1407ce566517c9cc734d6e6f4da1cb91c425406175bd4b63b81986` |
 | v9 | v6 plus a fast-path section that runs `scripts/commit.sh` | `22a68b69ad22cc0cf1eea36c7a841a2da64ce4f522a4fcf52d7b80aeba9d47f2` |
 | f2 | No skill loaded: a standing rule in the request calls `scripts/commit.sh` and names v9 for any other exit | v9 for the fallback |
-| final | The committed skill and script | `d36d863f763ba3781d8646498373d8a247b4eba743eb7a3c399ffdc14dbdf827` |
+| final | The skill and script as first committed | `d36d863f763ba3781d8646498373d8a247b4eba743eb7a3c399ffdc14dbdf827` |
 
 v9 and f2 used a first version of `commit/scripts/commit.sh`, SHA-256
 `f3797aa291aa0009d0e25d74d1dae2b1a714256aeac228f0cd9873d5ad5c8d8d`. A review
 after the trials showed that version could commit outside the named paths, onto
 a protected branch or over a merge in progress and still exit 0, so the committed
 script adds refusals and verification for those cases. The final arm ran it: S3
-with the committed script, SHA-256
+with the script as first committed, SHA-256
 `7320574eb63ed0de451fa4c2f08994b0b38b52dc6265395e7a7a7cb1e204fd0c`, and S1 and
 S2 with the version before its last change, SHA-256
 `3431426dbfa253a3c3233b839f0c4677f65ef9ce3d12aa161b23da79df0c87c4`, whose
 `SKILL.md` differs in one sentence. That change reports rather than refuses
-untracked files the check rewrites, which no S1 or S2 run met. The f2 rule was:
+untracked files the check rewrites, which no S1 or S2 run met. Fixes from the PR
+review then changed the script and the fast-path section again; the script's tests
+cover them, and no trial ran them. The f2 rule was:
 
 > Commit each clear boundary of whole files in one shell call with
 > `<skill dir>/scripts/commit.sh [--check "<narrowest check>"] <paths> <<'EOF' … EOF`.
