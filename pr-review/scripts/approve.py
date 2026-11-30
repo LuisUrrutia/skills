@@ -69,6 +69,18 @@ def save(path: Path, state: dict) -> None:
 UNCERTAIN = (ApproveError, subprocess.TimeoutExpired, json.JSONDecodeError)
 
 
+def author_login(review: dict) -> str | None:
+    # GitHub returns a null user for a review whose account was deleted.
+    return (review.get("user") or {}).get("login")
+
+
+def current_approval(reviews: list[dict], actor: str, head: str) -> dict | None:
+    """The actor's approval of head when it is their latest formal review; GitHub keeps a superseded one APPROVED."""
+    formal = [r for r in reviews if author_login(r) == actor and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+    latest = formal[-1] if formal else None
+    return latest if latest and latest["state"] == "APPROVED" and latest.get("commit_id") == head else None
+
+
 def check_report(report: dict, manifest: dict, changed_paths: list[str]) -> None:
     """The report must describe this frozen review, cover every frozen changed path and show it clean before anything is written."""
     validate(report)
@@ -140,7 +152,7 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
         if reason := drift():
             raise ApproveError(f"{reason} since the snapshot; review again before approving")
         reviews = [r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
-                   if r.get("user", {}).get("login") == actor]
+                   if author_login(r) == actor]
         if any(r.get("state") == "PENDING" for r in reviews):
             raise ApproveError("the actor has an unsubmitted review; it belongs to the user, so approving would submit it")
         owner, name = target["repository"].split("/")
@@ -157,12 +169,9 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
         return reviews
 
     def existing_approval():
-        return next((r for r in api.call(prefix + "/reviews?per_page=100", paginate=True)
-                     if r.get("user", {}).get("login") == actor and r.get("state") == "APPROVED"
-                     and r.get("commit_id") == target["head"]), None)
+        return current_approval(api.call(prefix + "/reviews?per_page=100", paginate=True), actor, target["head"])
 
-    reviews = preflight()
-    review = next((r for r in reviews if r.get("state") == "APPROVED" and r.get("commit_id") == target["head"]), None)
+    review = current_approval(preflight(), actor, target["head"])
     if review is None:
         # The paginated reads above take time; GitHub's write binds only the head, so recheck the comparison last.
         if reason := drift():
@@ -193,7 +202,7 @@ def _approve(snapshot: Path, actor: str, receipt: Path, report: Path, nonblockin
             raise ApproveError(f"approval outcome is uncertain ({failure or 'GitHub returned no review ID'}) and no "
                                "approval is visible yet; pending_operation stays set")
         if (review.get("state") != "APPROVED" or review.get("commit_id") != target["head"]
-                or review.get("user", {}).get("login") != actor or (review.get("body") or "")):
+                or author_login(review) != actor or (review.get("body") or "")):
             raise ApproveError("approval did not read back as the actor's bodiless APPROVED review at the frozen head")
     state.pop("pending_operation", None)
     state.update(status="APPROVED", review_id=review["id"], approved_at=datetime.now(timezone.utc).isoformat())

@@ -145,6 +145,21 @@ class ApproveTests(unittest.TestCase):
         self.assertEqual((state['status'], state['review_id']), ('APPROVED', 9))
         self.assertEqual(self.api.writes(), [])
 
+    def test_only_the_actors_latest_formal_review_counts_as_an_existing_approval(self):
+        approval = {'id': 9, 'state': 'APPROVED', 'commit_id': self.f.head, 'user': {'login': 'reviewer'}}
+        cases = [('CHANGES_REQUESTED', 31, 1), ('COMMENTED', 9, 0)]
+        for later, review_id, writes in cases:
+            with self.subTest(later=later):
+                self.receipt.unlink(missing_ok=True)
+                self.api = FakeGitHub(self.f)
+                self.api.reviews = [{'id': 1, 'state': 'COMMENTED', 'user': None}, approval,
+                                    {'id': 10, 'state': later, 'commit_id': self.f.head, 'user': {'login': 'reviewer'}}]
+
+                state = self.approve()
+
+                self.assertEqual((state['status'], state['review_id'], len(self.api.writes())),
+                                 ('APPROVED', review_id, writes))
+
     def test_the_actors_unresolved_threads_block_unless_judged_optional(self):
         self.api.unresolved_mine = True
         with self.assertRaisesRegex(ApproveError, 'PRRT_mine'):

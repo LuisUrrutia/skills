@@ -54,7 +54,8 @@ base tip alone is accepted), the actor has an unsubmitted review, which belongs
 to the user, an unresolved thread of the actor is not listed as nonblocking, or
 the PR has more than 100 review threads. It rechecks the head, base branch and
 merge-base right before the write, because GitHub binds an approval only to the
-head. An approval of this head that already exists is recorded without a write.
+head. When the actor's latest formal review is an approval of this head, it is
+recorded without a write; an approval followed by a changes request is not.
 A lock on the receipt keeps a second run out. The receipt keeps a confirmed
 approval even when the PR cannot be read afterwards, and `moved_after_approval`
 reports a push, retarget or merge-base change that landed during the write, or
