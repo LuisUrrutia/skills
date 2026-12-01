@@ -73,6 +73,11 @@ rule = "The helper's triage command decides each wake without judgment and write
 reason = "A cheap model routes safely only when code decides the verdict. The unsubmitted-review rule follows the user decision of 2026-11-30 that the report, not a GitHub write, is the follow-up's product."
 where = ["scripts/followup.py", "SKILL.md#run-one-tick", "references/triage.md#route-a-wake"]
 
+[[invariants]]
+rule = "A quiet verdict ends the follow-up thread's turn without delegating and calls watch_pull_request last when no watch is on. When that thread's first run ends without a watch, the acting thread reports it in its own thread and sends that thread no message. Only when that run's verdict was quiet, T3 did not refuse its watch call, and a fresh read shows the PR still open, since it can close after the verdict, does the acting thread tell the user that asking that thread to watch the PR retries the watch: that message is delegated, and delegating attempts the watch."
+reason = "On 2026-11-30, for PR https://github.com/LuisUrrutia/skills/pull/90, a gpt-6-luna follow-up thread's first turn got a quiet verdict and ended without a watch, following the quiet branch's 'the watch stays on' although none was on. The acting thread then sent it a corrective t3_thread_send. t3_thread_launch creates a top-level thread, so the user saw that message there as an incoming one, asked where it came from, and asked that such messages stay out of it. t3_thread_send has no mode the user does not see."
+where = ["references/triage.md#start-it", "references/triage.md#route-a-wake"]
+
 [[local_snapshots]]
 id = "pr-1982-followup-session"
 kind = "session"

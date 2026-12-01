@@ -35,8 +35,12 @@ thread nor a delegated child:
    watch and every later tick. Otherwise report the link, that run's result,
    and that nothing watches the PR, and arm nothing: that thread may already
    hold a stop from the user, and no T3 call hands the watch back atomically.
-   Arm the watch here, and report why, only when the launch failed before it
-   created a thread.
+   Send that thread no message to make it arm: it is a top-level thread, so
+   the user sees your message there as an incoming one. When that run's triage
+   verdict was `quiet`, T3 did not refuse its watch call, and a fresh read shows
+   the PR still open, tell the user instead that asking that thread to watch the
+   PR retries the watch. Arm the watch here, and report why, only when the
+   launch failed before it created a thread.
 
 ## Route a wake
 
@@ -55,8 +59,8 @@ verdict, unless the route ended the follow-up.
    turn; its completion wakes you.
 4. Run `triage`. When it exits nonzero, run it once more; a second failure
    unwatches and reports the exact message. Then follow its verdict:
-   - `quiet`: reply in one line and end the turn; the watch stays on. A quiet
-     verdict never delegates.
+   - `quiet`: reply in one line and end the turn, calling `watch_pull_request`
+     last when no watch is on. A quiet verdict never delegates.
    - `stop` or `report`: run `state`, unwatch, and report the reasons and
      anything `state` shows that needs the user.
    - `act`: delegate one tick.
