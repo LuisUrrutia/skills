@@ -2,7 +2,7 @@
 
 Read before the first completion and on later reviewer events. The parent alone
 writes `candidate-ledger.md`; workers never receive it. Keep this source ledger
-separate from the canonical synthesized `review.md` and from the comment plan.
+separate from the canonical synthesized `review.md` and from `report.json`.
 
 ## Source status and review basis
 
@@ -16,7 +16,7 @@ After the fresh pass, add earlier snapshot IDs, dispositions and rationale with
 current evidence. A declined optional ask stays in Review basis unless new evidence
 changes it. Deferring an unresolved defect does not resolve it unless SKILL.md
 step 8 makes it an accepted deferral: record that disposition with its ticket or
-decision link; it neither republishes nor blocks approval.
+decision link; it does not block approval.
 Mark missing prior artifacts as unavailable rather than inferring closure.
 
 ## Candidate entries
@@ -38,16 +38,14 @@ Evidence:
 - consumer | `src/worker.ts:91` | Timeouts enter this retry path.
 Recommendation: Required: preserve the idempotency check before writing.
 Unresolved premise: None.
-Anchors: src/file.ts:48 RIGHT; src/other.ts:72 RIGHT.
-Disposition: New comments at both verified sites.
-Comment: Awaiting wording.
+Sites: src/file.ts:48 RIGHT; src/other.ts:72 RIGHT.
+Report status: new.
 ```
 
 States are `pending`, `verified` and `dropped`. Match claims by substance and
 causality, not just line or wording. Combine sources and distinct consequences;
-keep every independently verified anchor. A repeated site receives its own comment
-with a short back-reference. Duplicate source reports do not multiply comments at
-the same site. `comment-style` owns wording, not this placement decision.
+keep every independently verified site; duplicate source reports do not multiply
+sites.
 
 Read each completed report end to end, including Review basis, Checks, Open
 questions and Coverage. A defect an engine names but sets aside on a premise it
@@ -86,8 +84,7 @@ remaining premise.
 Write canonical `review.md` using the resolved auditor's grammar, carrying the
 combined Review basis, Class/Action/Recommendation, questions, checks and actual
 coverage. Validate it against the frozen inventory. Separately reconcile its
-finding IDs to ledger sources and each selected site to the final comment plan.
+finding IDs to ledger sources, each verified site and each path's coverage to
+`report.json`.
 Only then reconcile external feedback and prior dispositions, revalidate affected
-conclusions and prepare the review comments. Give each verified finding that gets
-no comment a Disposition with the selection reason, such as an optional finding
-below the later-round bar.
+conclusions and set each finding's Report status.

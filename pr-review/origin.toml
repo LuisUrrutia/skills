@@ -2,19 +2,19 @@ format_version = 2
 skill = "pr-review"
 created = "2026-10-06"
 approach = "create"
-goal = "Publish one GitHub review of another author's PR under the user's own account, built from independent Codex and Claude reviews that the parent verifies and synthesizes. Success is a Comment review that carries only verified, correctly anchored findings, or an Approve review when the review is complete and nothing that blocks approval remains, with read-back confirming what was published and every gap reported to the user."
+goal = "Give the user one local HTML report on another author's PR, built from independent Codex and Claude reviews that the parent verifies and synthesizes: first why the business or product needs the change, then the verified findings grouped by class with their severity. Success is a report whose every finding and context point is supported or labeled, and an approval of the PR on GitHub, confirmed by read-back, exactly when the review is complete and clean."
 
 [[invariants]]
 rule = "The record keeps no base: the private draft-review package this skill was migrated from is Git history, not a tracked base or snapshot."
 reason = "User decision of 2026-10-31 to remove draft-review from the record."
 
 [[invariants]]
-rule = "Users and the pr-review-followup skill start the skill. Implicit invocation stays enabled in Codex so follow-up ticks can re-review a new head, and the description limits selection to a review that is published on GitHub."
+rule = "Users and the pr-review-followup skill start the skill. Implicit invocation stays enabled in Codex so follow-up ticks can re-review a new head, and the description limits selection to reviewing another author's GitHub PR."
 reason = "User decision on 2026-10-30. Codex hides a skill whose agents/openai.yaml sets allow_implicit_invocation false from the model's prompt; only an explicit $name still invokes it (codex-rs/ext/skills/src/provider/host.rs and the skill-creator openai_yaml reference in openai/codex, checked 2026-10-30)."
 where = ["SKILL.md", "scripts/validate.sh"]
 
 [[invariants]]
-rule = "The review-code-changes skill owns audit criteria, evidence, severity, report grammar and private profile resolution; the compare-solutions skill owns the independent-attempt and synthesis contract; the comment-style skill owns wording. This skill owns the fixed roster, its coordination, comment selection, placement and GitHub writes, and holds no audit criteria."
+rule = "The review-code-changes skill owns audit criteria, evidence, severity, report grammar and private profile resolution; the compare-solutions skill owns the independent-attempt and synthesis contract. This skill owns the fixed roster, its coordination, the HTML report and the approval, and holds no audit criteria."
 reason = "User decisions of 2026-10-31: rules for how to review code, and the repository profiles that say how to review a specific repository, belong to review-code-changes."
 where = ["SKILL.md#pr-review", "references/profiles.md"]
 
@@ -24,39 +24,39 @@ reason = "Profiles hold checkout and access details, tracker setup and personal 
 where = ["references/profiles.md", "scripts/snapshot.py"]
 
 [[invariants]]
-rule = "The workflow never requests changes, resolves threads or modifies the reviewed code."
-reason = "User decision of 2026-10-07; thread resolution belongs to the pr-review-followup skill."
-where = ["SKILL.md#pr-review", "references/github.md#feedback-and-review-publication"]
+rule = "The skill's only GitHub write is a bodiless APPROVE review of the frozen head. It never comments, replies, publishes a Comment review, requests changes, resolves threads or modifies the reviewed code."
+reason = "User decision of 2026-11-30: 'ya no da comentarios', with no GitHub writes chosen over approving, then 'si esta limpio, que de el approve no mas'. Requesting changes, resolving threads and code edits were already excluded by the user decision of 2026-10-07."
+where = ["SKILL.md#pr-review", "references/github.md#approve", "scripts/approve.py"]
 
 [[invariants]]
-rule = "After a published COMMENT review, or when an accepted deferral still sits in an unresolved thread of the actor, the skill starts the pr-review-followup skill on the PR and passes it the review's inputs, unless pr-review-followup ran the review or the user asked for the review without follow-up. A delegated child returns that handoff to its parent."
-reason = "User decision on 2026-10-30: every PR the user reviews is followed up unless the user says otherwise. An APPROVE review needs no follow-up because it already meets pr-review-followup's stopping condition. An accepted deferral in an unresolved thread blocks APPROVE and only the follow-up can resolve it, so it starts even when the run publishes nothing; inferred from the user's 2026-11-05 decision that a team-decision thread must stop blocking approval."
-where = ["SKILL.md#word-select-and-publish"]
+rule = "The PR is approved only when the review is clean: both engines succeeded, existing feedback was read completely, every changed path was fully reviewed, no supported required finding stands outside accepted deferrals, no decisive question is open, and no unresolved thread of the actor holds a standing required point. scripts/approve.py enforces this in code by validating report.json, with one coverage entry per frozen changed path, against the snapshot before any write, and also refuses a moved head, a retargeted base, a changed merge-base, the actor's unsubmitted review or unlisted unresolved threads, a closed PR or a partial thread view."
+reason = "User decision of 2026-10-07 to approve only a complete and clean review, kept by the 2026-11-30 decision to approve when clean. The gate lives in code because the approval is the skill's only GitHub write and no later step can undo it."
+where = ["SKILL.md#approve-and-report", "references/github.md#approve", "scripts/approve.py"]
 
 [[invariants]]
-rule = "The review is published directly: a Comment review with the verified findings, or an Approve review only when every engine succeeded and no supported required finding, open decisive question or unresolved required thread of the actor remains."
-reason = "User decision of 2026-10-07: publish reviews directly and approve only a complete and clean review."
-where = ["SKILL.md#pr-review", "SKILL.md#word-select-and-publish", "references/github.md#publish-and-verify", "scripts/publish_review.py"]
+rule = "Optional findings never block approval. An unresolved thread of the actor stops blocking only when the parent judges on the current head that it holds no standing required point, such as an optional point, a point fixed on this head or an accepted deferral; a `nit:` or `suggestion:` label is not evidence."
+reason = "User decision of 2026-10-27, after a follow-up kept listing a lone `suggestion:` thread as an approval blocker. A label is not evidence because the user edits published comments, and an earlier review had labeled a required low-severity finding `nit:`. Fixed points and accepted deferrals follow from the invariant on accepted deferrals, since the skill no longer resolves threads itself."
+where = ["SKILL.md#run-and-reconcile", "SKILL.md#approve-and-report", "references/github.md#approve"]
 
 [[invariants]]
-rule = "A supported same-topic point, such as a partial fix with a remaining gap or new evidence for the same issue, continues as a reply in its existing thread."
-reason = "User decision of 2026-10-07: a same-topic point continues in its existing thread."
-where = ["SKILL.md#run-and-reconcile"]
+rule = "The result is one self-contained HTML file per reviewed head, base branch and merge-base, rendered before any approval and kept locally in the directory the user or the follow-up names or $HOME/Reviews; it is published elsewhere only on the user's request, and a rerun of the same comparison replaces its file. It opens with the business context, then a summary by class and severity, the findings grouped by the auditor's Class with severity, required or optional action and status, open questions, and the review basis."
+reason = "User decision of 2026-11-30: a categorized HTML report of what the review found, opening with the business context, kept as a local file, with findings grouped by class and their severity. One file per comparison keeps a follow-up from overwriting an earlier report, including a concurrent review of the same head against a moved base. Rendering before approving follows from the follow-up invariant that a head gets its report before it can be approved."
+where = ["SKILL.md#approve-and-report", "references/report.md", "scripts/render_report.py", "assets/report.css"]
 
 [[invariants]]
-rule = "Each thread reply is posted on its own in its existing thread once the review is submitted and read back; a Comment plan with only replies publishes no review."
-reason = "User decision of 2026-10-21, after a reply published inside the run's review appeared twice on the PR's Conversation tab: GitHub showed the one comment in its thread and again under that review."
-where = ["SKILL.md#word-select-and-publish", "references/github.md#feedback-and-review-publication", "references/github.md#publish-and-verify", "scripts/publish_review.py"]
+rule = "The business context explains why the business or product needs the change, never how the code works. It comes from the subject ticket, its parent epic or initiative, linked product documents, the PR text and closing issues; code and commits support only inferred points. Each point is stated, citing its sources, or inferred, and unreadable or absent sources are listed as gaps."
+reason = "User decision of 2026-11-30: 'contexto de negocio de cual es la razón por la cual se esta haciendo esto, no razón desde código, si no desde negocio/producto'. Marking inferred points and gaps is inferred from the skill's rule that every retained claim is traced, so a guess is never presented as the stated purpose."
+where = ["references/report.md#business-context", "scripts/render_report.py"]
 
 [[invariants]]
-rule = "When the pr-review-followup skill runs this review, the event is capped at COMMENT and approval stays with that skill."
-reason = "User decision of 2026-10-07: follow-up, thread resolution and later approval moved to the pr-review-followup skill."
-where = ["SKILL.md#pr-review", "SKILL.md#word-select-and-publish", "references/github.md#publish-and-verify"]
+rule = "The report keeps every supported finding, optional ones included, marking those that existing feedback already raised and those the author deferred, and it names the engines, their failures and the coverage gaps."
+reason = "Inferred from the user decision of 2026-11-30 that the report shows what the review found: the report is the user's own, so the earlier selection bars and the rule against naming engines in published text no longer apply to it."
+where = ["SKILL.md#approve-and-report", "references/report.md#reportjson"]
 
 [[invariants]]
-rule = "The published review speaks as the user: its body, comments and replies never name the engines, models or agents behind it, cite ledger sources, say that the review is incomplete or describe what it could not cover. Engine status and coverage gaps stay in the ledger and the report to the user; a fact the author can see on the PR may still be stated."
-reason = "User decision of 2026-10-08, after an earlier rule to name the missing engine in an incomplete review's body published 'reviewed with Codex and Claude' under the user's account."
-where = ["SKILL.md#word-select-and-publish"]
+rule = "After a review that does not approve the PR, the skill starts the pr-review-followup skill on it and passes the PR URL, actor, snapshot and report paths, whether the review was complete and the counts of standing required findings and open questions, unless pr-review-followup ran the review or the user asked for the review without follow-up. A delegated child returns that handoff to its parent."
+reason = "User decision on 2026-10-30 that every reviewed PR is followed up unless the user says otherwise, and the 2026-11-30 decision that the follow-up regenerates the report for each new head. An approved PR already meets the follow-up's stopping condition."
+where = ["SKILL.md#approve-and-report"]
 
 [[invariants]]
 rule = "The roster is exactly Codex and Claude; the local CodeRabbit CLI is not a reviewer."
@@ -69,11 +69,6 @@ reason = "User decision of 2026-10-13. On that PR the engines received that revi
 where = ["references/profiles.md"]
 
 [[invariants]]
-rule = "The review body starts with its first unanchored finding, as a list when there are several, with no lead-in about why those findings are in the body."
-reason = "User decision of 2026-10-22, after a published review body opened with 'a few things that have no line in the diff:', which the user judged a human reviewer would not write."
-where = ["SKILL.md#word-select-and-publish"]
-
-[[invariants]]
 rule = "The brief names the sibling endpoints of each public contract concept the PR changes."
 reason = "User decision of 2026-10-23. On a PR whose parent epic was a consistency initiative, two human reviewers found a date-only bound that diverged from the sibling endpoints."
 where = ["SKILL.md#brief"]
@@ -84,34 +79,9 @@ reason = "User decision of 2026-10-25. On a benchmark review, an engine named a 
 where = ["references/ledger.md#candidate-entries"]
 
 [[invariants]]
-rule = "On the actor's first review of a PR, optional findings are posted, a follow-up ticket suggestion included, unless an existing ticket's text already names the remedy, which the ledger then cites. Later rounds follow the invariant on the later-round bar instead."
-reason = "User decision of 2026-10-25 that maintainability findings reach the author as a ticket suggestion or a solution; on a benchmark review the coordinator kept two verified ticket suggestions internal as follow-ups."
-where = ["SKILL.md#word-select-and-publish"]
-
-[[invariants]]
-rule = "The actor's first review of a PR keeps the full selection bar, nits and suggestions included. A later round keeps the bar for required findings, posts no nit, and publishes other optional advice, new or carried over, in a comment, a reply or the body, only when it prevents a plausible future defect, stops real drift between duplicated rules or removes material complexity; style, naming, comment wording, documentation gaps, test tidiness and other refactors of working code do not qualify. The ledger keeps each held-back finding with its reason."
-reason = "User decision of 2026-11-05: the first review stays super strict, and later reviews post no nits and no suggestions unless the change is really worth it; the criteria and exclusions follow the examples the user gave with that decision. The user reported that on https://github.com/aurora-payments/monorepo/pull/2205 later rounds posted optional comments and an optional reply that blocked nothing but added work, and that a round-3 nit asking only to fix a comment led the author to a behavior change that a later round had to raise as a required regression."
-where = ["SKILL.md#word-select-and-publish", "references/ledger.md#questions-seams-and-synthesis"]
-
-[[invariants]]
-rule = "The parent detects a later round itself from the collector's output: an earlier review by the actor that approved, requested changes, was dismissed or has a body, or a thread the actor started. Replies alone do not count, and pr-review-followup passes no round. The engines never learn the round, so they report every finding and the bar applies only at selection."
-reason = "Design choice of 2026-11-05, made at the user's request to decide where the round is detected. Only detection here also covers a direct run on a PR the actor already reviewed and a follow-up whose first tick performs the first review; the collector already fetches every review and comment, so no script changes. A reply posted on its own creates a review with no body, so counting it would hold a first review to the later-round bar after the user only replied in another reviewer's thread."
-where = ["SKILL.md#prepare-one-reproducible-review", "SKILL.md#run-and-reconcile", "SKILL.md#word-select-and-publish"]
-
-[[invariants]]
-rule = "A finding the author declined or deferred by citing a recorded team decision that covers it, meaning a link to a decision record, a Slack thread, a ticket or an ADR, taken at the author's word when it cannot be read, is an accepted deferral like one deferred to a confirmed ticket: the ledger keeps it with the link, and it is neither republished nor counted against approval."
-reason = "User decision of 2026-11-05, 'Accept team decision, always!'; the pr-review-followup record's invariant on team decisions holds the incident. 'Always' makes it apply to every run, a first review included. Without it, a later round would raise the point again and count it as standing. Taking an unreadable record at the author's word keeps this skill consistent with the follow-up, which resolves the thread on the author's citation."
+rule = "A finding the author deferred to a ticket they confirmed in its thread, or declined or deferred by citing a recorded team decision that covers it, meaning a link to a decision record, a Slack thread, a ticket or an ADR, taken at the author's word when it cannot be read, is an accepted deferral: the ledger and report keep it with the link, and it does not count against approval."
+reason = "User decision of 2026-11-05, 'Accept team decision, always!'. 'Always' makes it apply to every run, a first review included, and taking an unreadable record at the author's word keeps it from depending on the reviewer's access."
 where = ["SKILL.md#run-and-reconcile", "references/ledger.md#source-status-and-review-basis"]
-
-[[invariants]]
-rule = "Test, story and tooling findings are selected like any other finding, and a test site of a finding outside tests is posted with that finding."
-reason = "User decision of 2026-10-25 to fix the weak aspects that each benchmark comparison against another review skill exposes. On both benchmark PRs the rule kept verified test gaps, story mock defects and typed-fixture violations on code the PR added internal, while the other skill surfaced them. User decision of 2026-10-25 that a new test pinning a regression be fixed before merge; the test-only selection rule would otherwise keep that site internal."
-where = ["SKILL.md#word-select-and-publish"]
-
-[[invariants]]
-rule = "Every selected finding without a line anchor goes in the review body."
-reason = "User decision of 2026-10-25 that an unmet standard whose remedy no longer serves the change is optional, with a follow-up. Such a finding, like a branch name, has no line anchor, and comment selection posts optional findings."
-where = ["SKILL.md#word-select-and-publish"]
 
 [[invariants]]
 rule = "A merged question keeps every member its sources name, such as each contract or consumer; dropping a member needs its own reason."
@@ -134,11 +104,6 @@ reason = "User decision of 2026-10-25 to fix the weak aspects that each benchmar
 where = ["references/t3-subagents.md", "references/reviewers.md"]
 
 [[invariants]]
-rule = "Open suggestions and nits never block approval. Each published comment, reply and review body records the Action of what it carries and the receipt keeps it per thread; an Approve review may carry optional comments and replies; the actor's unresolved threads block approval only when they hold a required point; and only an optional finding takes the `nit:` or `suggestion:` label."
-reason = "User decision of 2026-10-27, after the follow-up of a private repository's PR kept listing a lone `suggestion:` thread as an approval blocker. The action is recorded at publication rather than read from the label because the user edits published comments, and an earlier review had labeled a required low-severity finding `nit:`."
-where = ["SKILL.md#word-select-and-publish", "references/github.md#review-identity-and-comment-plan", "references/github.md#publish-and-verify", "scripts/publish_review.py"]
-
-[[invariants]]
 rule = "A conversation dedicated to reviewing one PR is titled `[REVIEW] #<number> <ticket> <author>` when the host can rename it: the subject ticket in its tracker's canonical form, or `NO_TICKET`, and the author's login unless the profile's Author names give another name."
 reason = "User decision of 2026-10-30 to name review threads by PR number, ticket and author, with `NO_TICKET` when there is none, a short name for an app author, and tickets from any tracker rather than only Jira."
 where = ["SKILL.md#prepare-one-reproducible-review", "references/profiles.md"]
@@ -154,14 +119,14 @@ reason = "User decisions of 2026-10-25: engines that carried the same checks sti
 where = ["SKILL.md#run-and-reconcile", "references/ledger.md#questions-seams-and-synthesis"]
 
 [[invariants]]
-rule = "Every `gh` write the skill prescribes, the publish helper included, runs under the intended actor's per-command token binding from the host's GitHub account rule, which the skill names rather than copies. The active `gh` account stays unchanged: when the login under the binding is not the actor, the run stops and reports the blocker instead of switching, logging in or logging out."
+rule = "The approval runs under the intended actor's per-command token binding from the host's GitHub account rule, which the skill names rather than copies. The active `gh` account stays unchanged: when the login under the binding is not the actor, the run stops and reports the blocker instead of switching, logging in or logging out."
 reason = "User decision of 2026-10-31: `gh` keeps one active account per host for every process on the machine, and parallel agent sessions on personal and work repositories kept running `gh auth switch`, which broke `gh` for every other session. The global rule changed in https://github.com/LuisUrrutia/.dotfiles/pull/39, but the user observed that a loaded skill's specific step tends to win over it, so agents running this skill kept switching."
-where = ["SKILL.md#pr-review", "SKILL.md#word-select-and-publish", "references/github.md#review-identity-and-comment-plan", "references/github.md#publish-and-verify", "references/github.md#requested-edits", "scripts/publish_review.py"]
+where = ["SKILL.md#approve-and-report", "references/github.md#approve", "scripts/approve.py"]
 
 [[invariants]]
-rule = "The binding sets the token variable `gh` reads for the recorded host: `GH_TOKEN` for github.com and ghe.com subdomains, `GH_ENTERPRISE_TOKEN` for a GitHub Enterprise Server host. The publish helper refuses to run when that variable is unset."
-reason = "Inferred from the invariant that every `gh` write runs under the actor's binding: `gh help environment` applies `GH_TOKEN` only to github.com and ghe.com subdomains, so a fixed `GH_TOKEN` leaves an Enterprise Server write on stored credentials, and without the refusal an unbound run passes whenever the active account happens to be the actor."
-where = ["references/github.md#review-identity-and-comment-plan", "scripts/publish_review.py"]
+rule = "The binding sets the token variable `gh` reads for the recorded host: `GH_TOKEN` for github.com and ghe.com subdomains, `GH_ENTERPRISE_TOKEN` for a GitHub Enterprise Server host. The approval helper refuses to run when that variable is unset."
+reason = "Inferred from the invariant that the approval runs under the actor's binding: `gh help environment` applies `GH_TOKEN` only to github.com and ghe.com subdomains, so a fixed `GH_TOKEN` leaves an Enterprise Server write on stored credentials, and without the refusal an unbound run passes whenever the active account happens to be the actor."
+where = ["references/github.md#approve", "scripts/approve.py"]
 
 [[dependencies]]
 kind = "local"
@@ -176,8 +141,9 @@ decisions = [
   "2026-10-25, with the user's approval of the change: carrying a pre-existing defect that lies in an expression the change edits, and counting repetition the change extends as part of its resulting structure, went into the auditor protocol as an authorized auditor update, because the auditor owns Class and Action.",
   "2026-10-25, with the user's approval of the change: making optional an unmet standard whose remedy would no longer serve the change went into the auditor protocol as an authorized auditor update, because the auditor owns Class and Action.",
   "2026-10-31, at the user's direction: every remaining review criterion this skill held, its caller lenses, seam semantics, maintainability, comment and test checks and the brief's intent rules, went into the auditor, so this skill keeps no audit criteria; its parent still runs the seam and census checks itself.",
-  "2026-10-31, at the user's direction: private profile resolution and the profile schema moved into the auditor; this skill reads the matched profile's publishing sections and filters what reaches the packet.",
+  "2026-10-31, at the user's direction: private profile resolution and the profile schema moved into the auditor; this skill reads the matched profile's sections it needs and filters what reaches the packet.",
   "snapshot.py checks that a supplied profile matches the PR target through the auditor's documented profile_matches caller contract, turning its ProfileError into a snapshot failure.",
+  "The HTML report has its own renderer instead of the auditor's review.md renderer, because it groups findings by Class, opens with the business context and carries report statuses that the auditor's grammar does not hold.",
 ]
 
 [[dependencies]]
@@ -194,15 +160,9 @@ decisions = [
 
 [[dependencies]]
 kind = "local"
-name = "comment-style"
-required = true
-role = "Compact wording and PR-specific comment rules; placement and review publication remain with pr-review."
-
-[[dependencies]]
-kind = "local"
 name = "communicate-clearly"
 required = false
-role = "Optional general prose guidance through comment-style."
+role = "Optional guidance for the report's prose."
 
 [[dependencies]]
 kind = "local"
@@ -214,4 +174,4 @@ role = "Web and platform accessibility reference passed to both engines under th
 kind = "local"
 name = "pr-review-followup"
 required = false
-role = "Follows the PR after a published review whose event is not APPROVE, unless the user asked for the review without follow-up; a missing package is reported as the follow-up gap."
+role = "Follows a PR this review left unapproved and re-reviews each new head into a new report, unless the user asked for the review without follow-up; a missing package is reported as the follow-up gap."

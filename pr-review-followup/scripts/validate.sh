@@ -20,7 +20,7 @@ openai = skill / 'agents/openai.yaml'
 assert not openai.exists() or not re.search(r'allow_implicit_invocation:\s*false', openai.read_text())
 with (skill / 'origin.toml').open('rb') as source:
     dependencies = tomllib.load(source)['dependencies']
-assert {d['name'] for d in dependencies if d['required']} == {'pr-review', 'comment-style'}
+assert {d['name'] for d in dependencies if d['required']} == {'pr-review'}
 for path in skill.rglob('*'):
     if path.is_symlink():
         assert path.resolve().is_relative_to(skill), f'escaping package symlink: {path}'

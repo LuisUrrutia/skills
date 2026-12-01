@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf8; --surface: #ffffff; --text: #1d1d1f; --muted: #5f6368; --line: #e3e1dc;
+  --accent: #2f5bd3; --red: #b3261e; --orange: #b35c00; --yellow: #8a6d00; --green: #1e7a46; --grey: #6b6b6b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141517; --surface: #1c1d20; --text: #e8e8ea; --muted: #a0a3a8; --line: #2e3034;
+    --accent: #8ab0ff; --red: #ff8a80; --orange: #ffb366; --yellow: #e6c84f; --green: #6fd39a; --grey: #a8a8a8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+header, main { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 32px; padding-bottom: 8px; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 4px 0 8px; }
+h2 { font-size: 1.2rem; margin: 0 0 12px; }
+h3 { font-size: 1rem; margin: 16px 0 6px; }
+a { color: var(--accent); }
+code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.eyebrow, .meta { color: var(--muted); margin: 0; }
+.outcome { margin: 0 0 12px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 16px 0; }
+#business-context { border-left: 4px solid var(--accent); }
+.lead { font-size: 1.05rem; margin-top: 0; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 10px; }
+dd { margin: 2px 0 0; }
+.cite { color: var(--muted); font-size: 0.9em; }
+.sources, section ul { padding-left: 20px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.count { color: var(--muted); font-weight: 400; }
+.finding, .question { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.finding:first-of-type { border-top: 0; margin-top: 0; }
+.finding.is-required { box-shadow: inset 3px 0 0 var(--red); padding-left: 12px; }
+.fid { color: var(--muted); font-weight: 500; margin-right: 4px; }
+.tags, .locations { margin: 4px 0; }
+.locations a { margin-right: 10px; }
+.role { color: var(--muted); font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.04em; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); }
+.badge { display: inline-block; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px;
+  font-size: 0.78rem; font-weight: 600; line-height: 1.6; vertical-align: middle; }
+.severity-blocker, .severity-high, .action-required, .outcome-not-approved,
+.engine-failed, .check-fail, .coverage-unreadable { color: var(--red); }
+.severity-med, .outcome-incomplete, .outcome-approval-pending, .coverage-partial { color: var(--orange); }
+.severity-low, .basis-inferred { color: var(--yellow); }
+.outcome-approved, .engine-succeeded, .check-pass, .basis-stated { color: var(--green); }
+.action-optional, .status-new, .status-already-raised, .status-accepted-deferral, .check-not-run { color: var(--grey); }
+@media (max-width: 600px) { section { padding: 14px; } table { font-size: 0.85rem; } }
