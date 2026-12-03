@@ -132,7 +132,7 @@ Feedback scope never arms it, even when an authorized merge waits on checks.
   ends the turn. Report failed activations as coverage gaps. This batch replaces the
   single-PR arming step; existing watches stay active.
 - Checks still running at the required-checks wake produce one more wake when
-  they all finish; end the turn and wait for it.
+  they all finish; that PR waits for it.
 - It never wakes on a check that starts after that wake, a thread resolved without
   a comment, a merge, base advancement or BEHIND state, another actor's ready
   transition, or comments by the GitHub account T3 Code reads with. Check these in
@@ -142,5 +142,6 @@ Feedback scope never arms it, even when an authorized merge waits on checks.
   ends for the user: complete, blocked, a question or needed confirmation, or a
   hand-back above. When later work again waits on checks or reviews, take a fresh
   snapshot and re-arm, even after that unwatch. Answering a status question
-  keeps the watch.
+  keeps the watch. Other PRs' watches in this thread stay on and keep it in
+  Working, so the report names the PRs still watched.
 - Its comment-only stop is the loop guard above.

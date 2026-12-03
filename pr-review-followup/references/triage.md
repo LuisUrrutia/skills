@@ -10,9 +10,9 @@ Route a wake before anything else, rereading the skill included.
 Search active threads for this PR with `t3_thread_search`. When another thread
 watches it, shown by `t3_thread_read` as a `pull-request-watch` task among its
 pending background tasks, and its messages show this follow-up as the same
-reviewer, that thread owns the follow-up: report its link and answer here only
-status questions. A watch for another role or actor owns no follow-up; leave it
-on.
+reviewer under the same limits, that thread owns the follow-up: report its link
+and answer here only status questions. A watch for another role, actor or limits
+owns no follow-up; leave it on.
 
 ## Route a wake
 

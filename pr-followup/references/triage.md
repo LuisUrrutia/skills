@@ -33,10 +33,9 @@ A wake can name several PRs: route each one by its own state, and end the turn
 only after all of them are routed.
 
 1. A wake saying T3 stopped watching: report its exact message.
-2. While a Drive turn in this thread waits on a delegated task, retain any step
-   3 event with the PR it names and end the wake's turn in one line; when the
-   task's completion resumes that turn, it handles each retained event before
-   `record` or yielding.
+2. A PR whose Drive turn waits on a delegated task: retain any step 3 event for
+   it and route nothing more for it now; when the task's completion resumes that
+   turn, it handles each retained event before `record` or yielding.
 3. A wake saying no checks started, the PR left the merge queue, or a workflow
    awaits approval: run one Drive turn.
 4. Otherwise run `triage`. When it exits nonzero, run it once more; a second
