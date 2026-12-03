@@ -34,17 +34,20 @@ or `logout`: every session on the machine shares the active account.
    matched to an authenticated `gh` account. Ask only when the identity stays
    ambiguous. Under the binding, `gh api --hostname "$PR_HOST" user --jq .login`
    must print the reviewer; otherwise stop and report the blocker.
-2. Choose one state file per PR in the reviewed project's permitted scratch area.
-   It is bound to that PR and reviewer and holds the recorded review and its
-   reports. Reuse an active follow-up for this PR and
-   reviewer, with its state file and waiting, instead of starting another. A
+2. Choose one state file per PR and set of limits, such as no approval, in the
+   reviewed project's permitted scratch area, so a follow-up never reads a review
+   recorded under other limits. It is bound to that PR and reviewer and holds the
+   recorded review and its reports. Reuse an active follow-up for this PR,
+   reviewer and limits, with its state file and waiting, instead of starting
+   another; in T3 Code, find it as [triage.md](references/triage.md) says before
+   arming. A
    status question without a follow-up request gets the `state` report only: no
-   waiting and no writes.
+   waiting and no writes, and an armed watch stays on.
 3. If `pr-review` just reviewed the current head, `record` it from that run (step
    3 of a tick); otherwise the first tick performs the full review.
 4. Run the first tick immediately; [cadence.md](references/cadence.md) says how
-   to wait between ticks on this host. A wake of a T3 triage thread follows
-   [triage.md](references/triage.md) instead of running a tick.
+   to wait between ticks on this host. In T3 Code, a watch wake first follows
+   [triage.md](references/triage.md), which decides whether it runs a tick.
 
 ## Run one tick
 

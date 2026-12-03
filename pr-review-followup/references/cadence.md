@@ -6,12 +6,11 @@ was refused, once per change, not on every tick.
 
 ## T3 Code watch
 
-In T3 Code, wait with `watch_pull_request`, armed through a triage thread as
-[triage.md](triage.md) describes; an interval the user names selects the schedule
-below instead. A triage thread's wake follows that file. Any other wake runs one
-`pr-review-followup` tick; reread this skill first if it is no longer in context.
+In T3 Code, wait with `watch_pull_request` in this thread; an interval the user
+names selects the schedule below instead. Follow [triage.md](triage.md) before
+arming, and each wake first follows that file.
 
-- When a tick ends waiting, no watch is on and no triage thread takes it, arm it
+- When a tick ends waiting and this PR has no watch, arm it
   right after the tick's final read and end the turn. End that report with the
   PR URL, reviewer, state file path and what each wake runs, and say that the
   events below that never wake it wait for another invocation.
@@ -26,7 +25,9 @@ below instead. A triage thread's wake follows that file. Any other wake runs one
   (`approval_uncertain`), or progress that waits only on time or an
   event the watch never reports, such as retrying a review that failed before
   recording, which then waits for the user to invoke the follow-up again. A blocker already reported and unchanged since the user's reply
-  ends the tick waiting instead.
+  ends the tick waiting instead. Other PRs' watches in this thread stay on, and
+  the report names those PRs; one still waiting on checks keeps the thread in
+  Working.
 - If arming fails, report why and schedule ticks as below.
 - Its comment-only stop is a loop guard: find the cause, such as a bot
   commenting on every event, before re-arming. After a stop for read failures, re-arm once reads

@@ -121,8 +121,8 @@ The host watch is `watch_pull_request`; `unwatch_pull_request` stops it. T3 chec
 on its own fixed cadence and wakes only on changes; do not disclose its interval.
 Feedback scope never arms it, even when an authorized merge waits on checks.
 
-- For a single PR, arm it through a triage thread as [triage.md](triage.md)
-  describes; a triage thread's wake follows that file.
+- For a single PR, follow [triage.md](triage.md) before arming, then arm it in
+  this thread; each wake first follows that file.
 - Arm it immediately after the final snapshot, then end the turn. It never reports
   earlier comments, so one posted in between waits for the next wake, which may
   not come; disclose that gap.
@@ -132,14 +132,16 @@ Feedback scope never arms it, even when an authorized merge waits on checks.
   ends the turn. Report failed activations as coverage gaps. This batch replaces the
   single-PR arming step; existing watches stay active.
 - Checks still running at the required-checks wake produce one more wake when
-  they all finish; end the turn and wait for it.
+  they all finish; that PR waits for it.
 - It never wakes on a check that starts after that wake, a thread resolved without
   a comment, a merge, base advancement or BEHIND state, another actor's ready
-  transition, or comments by the GitHub account T3 Code reads with. Check these at
-  each wake and before claiming readiness or merging. When everything the stopping
+  transition, or comments by the GitHub account T3 Code reads with. Check these in
+  each Drive turn and before claiming readiness or merging. When everything the stopping
   condition still waits on is among them, hand back.
 - A watched thread stays out of the user's inbox. Unwatch before any turn that
   ends for the user: complete, blocked, a question or needed confirmation, or a
   hand-back above. When later work again waits on checks or reviews, take a fresh
-  snapshot and re-arm, even after that unwatch.
+  snapshot and re-arm, even after that unwatch. Answering a status question
+  keeps the watch. Other PRs' watches in this thread stay on, and the report
+  names those PRs; one still waiting on checks keeps the thread in Working.
 - Its comment-only stop is the loop guard above.
