@@ -9,16 +9,20 @@ Route a wake before anything else, rereading the skill included.
 
 Search active threads for this PR with `t3_thread_search`. When another thread
 watches it, shown by `t3_thread_read` as a `pull-request-watch` task among its
-pending background tasks, that thread owns the follow-up: report its link and
-answer here only status questions.
+pending background tasks, and its messages show this follow-up as the same
+reviewer, that thread owns the follow-up: report its link and answer here only
+status questions. A watch for another role or actor owns no follow-up; leave it
+on.
 
 ## Route a wake
 
-1. A wake saying T3 stopped watching: report its exact message and end the turn.
+A wake can name several PRs: route each one by its own state, and end the turn
+only after all of them are routed.
+
+1. A wake saying T3 stopped watching: report its exact message.
 2. Run `triage`. When it exits nonzero, run it once more; a second failure
    unwatches and reports the exact message. Then follow its verdict:
-   - `quiet`: reply in one line and end the turn, with no further reads; the
-     watch stays on.
+   - `quiet`: one line for this PR, with no further reads; the watch stays on.
    - `stop`: run `state`, unwatch, and report the reasons and anything `state`
      shows that needs the user.
    - `act`: run one tick within the user's limits, rereading the skill first if

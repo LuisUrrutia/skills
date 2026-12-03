@@ -22,21 +22,27 @@ has no baseline without it.
 
 Search active threads for this PR with `t3_thread_search`. When another thread
 watches it, shown by `t3_thread_read` as a `pull-request-watch` task among its
-pending background tasks, that thread owns Drive: report its link and change
-neither the PR nor its checkout here.
+pending background tasks, and its messages show Drive on this PR as the same
+actor, that thread owns Drive: report its link and change neither the PR nor its
+checkout here. A watch for another role, actor or scope owns no Drive; leave it
+on.
 
 ## Route a wake
 
-1. A wake saying T3 stopped watching: report its exact message and end the turn.
-2. While a Drive turn in this thread waits on a delegated task, end the wake's
-   turn in one line, naming any step 3 event; the task's completion resumes that
-   turn, whose `record` and final snapshot cover this wake.
+A wake can name several PRs: route each one by its own state, and end the turn
+only after all of them are routed.
+
+1. A wake saying T3 stopped watching: report its exact message.
+2. While a Drive turn in this thread waits on a delegated task, retain any step
+   3 event with the PR it names and end the wake's turn in one line; when the
+   task's completion resumes that turn, it handles each retained event before
+   `record` or yielding.
 3. A wake saying no checks started, the PR left the merge queue, or a workflow
    awaits approval: run one Drive turn.
 4. Otherwise run `triage`. When it exits nonzero, run it once more; a second
    failure unwatches and reports the exact message. Then follow its verdict:
-   - `quiet`: end the turn without a status message and with no further reads;
-     the watch stays on.
+   - `quiet`: nothing more for this PR, with no status message or further
+     reads; the watch stays on.
    - `act` or `stop`: run one Drive turn from a fresh snapshot, with the
      authority and limits in force, rereading the skill first if it is no
      longer in context.
