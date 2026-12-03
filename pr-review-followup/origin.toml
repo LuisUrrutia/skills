@@ -20,11 +20,11 @@ where = ["SKILL.md#run-one-tick"]
 
 [[invariants]]
 rule = "Only a new comparison starts a review: a new head, base branch or merge-base, the last read from GitHub's compare of the base tip and head. Reviews are recorded per comparison, so a late run never replaces a newer one, and state written before reports existed never counts as a review. Discussion on an unchanged comparison does not: a clean review whose approval was refused, or an incomplete review, ends the tick for the user, who may ask for another run."
-reason = "User decision of 2026-11-30 to regenerate the report on each new head. Re-reviewing an unchanged head on every comment was left out because the user did not ask for it and the follow-up was already the most expensive skill, as the invariant on the dedicated follow-up thread records. The merge-base, the per-comparison records and ignoring earlier state follow from the pre-publication review of 2026-11-30, which showed a moved merge-base, a late run and comment-era state each suppressing a needed report."
+reason = "User decision of 2026-11-30 to regenerate the report on each new head. Re-reviewing an unchanged head on every comment was left out because the user did not ask for it and the follow-up was already the most expensive skill, as the invariant on wake triage in T3 Code records. The merge-base, the per-comparison records and ignoring earlier state follow from the pre-publication review of 2026-11-30, which showed a moved merge-base, a late run and comment-era state each suppressing a needed report."
 where = ["SKILL.md#run-one-tick", "references/cadence.md#t3-code-watch", "scripts/followup.py"]
 
 [[invariants]]
-rule = "In T3 Code the PR watch lives on a dedicated follow-up thread, and only a change no tick has judged costs a tick; without that thread, T3's watch wakes one tick per wake. When the user names an interval, or outside T3 Code, one tick runs every 30 minutes or at the named interval, and each scheduled tick runs the helper's triage first."
+rule = "In T3 Code the PR watch lives on the thread that runs the follow-up, under the invariant on wake triage. When the user names an interval, or outside T3 Code, one tick runs every 30 minutes or at the named interval, and each scheduled tick runs the helper's triage first."
 reason = "The 30-minute default was set at the user's direction when the skill was derived from the supervised PR 1982 follow-up session on 2026-10-07 (local snapshot pr-1982-followup-session). The user chose T3 Code's PR watch over that schedule in T3 Code on 2026-10-29. Using a named interval to select the schedule in T3 Code is inferred from the earlier rule that a named interval sets the cadence."
 where = ["references/cadence.md", "references/triage.md", "SKILL.md#start-the-follow-up"]
 
@@ -59,24 +59,14 @@ reason = "Host constraint in T3 Code's PR watch source; a base change needs a ne
 where = ["references/cadence.md#t3-code-watch", "scripts/followup.py"]
 
 [[invariants]]
-rule = "In T3 Code one follow-up thread titled with the role, actor and PR URL owns a PR's watch; a live one is reused, and the acting thread then answers only status questions. Each wake there runs the helper's triage command, and only an act verdict or a user message delegates one tick to the model that started the follow-up. The follow-up thread never runs begin, record or pr-review."
-reason = "User decision of 2026-11-20 after a cost analysis of the user's Claude Code transcripts: over 30 days pr-review-followup was the most expensive skill (493 runs), almost all on Claude Opus 5.5, and most runs found nothing to act on. The user chose a dedicated thread and asked that it 'funcione super bien con t3 code'. Reusing a live thread keeps a second owner from running duplicate reviews."
+rule = "In T3 Code, the thread that runs the follow-up owns its watch, unless another thread already watches the PR and so owns it, so reviews never run twice; no other thread is launched to watch or route it. Each wake first runs the helper's triage command: a quiet verdict ends the turn in one line with no further reads, stop runs state, unwatches and reports, and only act runs one tick. A tick that ran a review and ends waiting runs triage once more, because the watch never wakes on a base change made during the review."
+reason = "Scripted triage keeps quiet wakes cheap: a 2026-11-20 analysis of the user's Claude Code transcripts found this skill the most expensive (493 runs), mostly idle Claude Opus 5.5 runs, and the user asked that the follow-up 'funcione super bien con t3 code'. On 2026-12-03, after a top-level watcher thread per PR (T3 Code lets no delegated child watch a PR) and a thread per delegated tick filled the user's thread list, the user said 'Odio que haga eso, me desordena todo' and approved watching from the acting thread, accepting acting-model cost on every wake."
 where = ["references/triage.md", "SKILL.md#start-the-follow-up"]
 
 [[invariants]]
-rule = "The follow-up thread runs the newest Luna model of an enabled Codex provider, read from T3 Code's live model catalog rather than a pinned version; without one it runs the newest Claude Haiku, and without either the watch stays in the acting thread. It runs at medium effort, ends its turn right after delegating, never waits on or re-delegates to a running child, and never delegates on a quiet verdict."
-reason = "User decision of 2026-11-20: 'prefiero que use gpt luna (sin hardcodear uno en especifico, porque pronto probablemente saldra una nueva version de luna), y si no esta openai/codex, entonces usar haiku'. On 2026-11-20, PR https://github.com/LuisUrrutia/skills/pull/88's own Drive ran a gpt-6-luna triage thread at low effort: it waited on its child, re-delegated after the wait timed out, and delegated on a quiet verdict; the user chose to harden and retest."
-where = ["references/triage.md#start-it"]
-
-[[invariants]]
 rule = "The helper's triage command decides each wake without judgment and writes nothing. It stops on a closed or merged PR or the reviewer's approval of the head, and acts when the current comparison of head, base branch and merge-base has no recorded review and none is in progress. The reviewer's unsubmitted review blocks only the approval, never the new head's report. A review that finishes late keeps the marker of a newer one in progress."
-reason = "A cheap model routes safely only when code decides the verdict. The unsubmitted-review rule follows the user decision of 2026-11-30 that the report, not a GitHub write, is the follow-up's product."
+reason = "Code decides the verdict, so a wake without news costs one helper call and no judgment. The unsubmitted-review rule follows the user decision of 2026-11-30 that the report, not a GitHub write, is the follow-up's product."
 where = ["scripts/followup.py", "SKILL.md#run-one-tick", "references/triage.md#route-a-wake"]
-
-[[invariants]]
-rule = "A quiet verdict ends the follow-up thread's turn without delegating and calls watch_pull_request last when no watch is on. When that thread's first run ends without a watch, the acting thread reports it in its own thread and sends that thread no message. Only when that run's verdict was quiet, T3 did not refuse its watch call, and a fresh read shows the PR still open, since it can close after the verdict, does the acting thread tell the user that asking that thread to watch the PR retries the watch: that message is delegated, and delegating attempts the watch."
-reason = "On 2026-11-30, for PR https://github.com/LuisUrrutia/skills/pull/90, a gpt-6-luna follow-up thread's first turn got a quiet verdict and ended without a watch, following the quiet branch's 'the watch stays on' although none was on. The acting thread then sent it a corrective t3_thread_send. t3_thread_launch creates a top-level thread, so the user saw that message there as an incoming one, asked where it came from, and asked that such messages stay out of it. t3_thread_send has no mode the user does not see."
-where = ["references/triage.md#start-it", "references/triage.md#route-a-wake"]
 
 [[local_snapshots]]
 id = "pr-1982-followup-session"

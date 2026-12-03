@@ -563,10 +563,9 @@ Keep a PR you reviewed covered until it is approved, merged or closed.
 
 **Triggers:** starts after `pr-review` leaves a PR unapproved unless you ask for the review without follow-up, or when you ask to follow up a PR you reviewed. A status question gets only the current state.
 
-In T3 Code, a follow-up thread on the newest Luna model, or Claude Haiku without
-Codex, watches the PR and hands each change that needs judgment to the model
-that started the follow-up; elsewhere it runs every 30 minutes by default. Each
-new head, base branch or merge-base gets a full `pr-review` run with a new report, and `pr-review`
+In T3 Code, the thread that runs the follow-up watches the PR, and a scripted
+triage ends each wake without news in one line; elsewhere it runs every 30
+minutes by default. Each new head, base branch or merge-base gets a full `pr-review` run with a new report, and `pr-review`
 approves the head once the review is clean. A clean review whose approval was
 refused, or an incomplete one, comes back to you. The follow-up itself writes
 nothing to GitHub. Your own PRs belong to `pr-followup`.
@@ -680,7 +679,7 @@ Evaluate feedback on an existing PR and resolve authorized code, CI and base pro
 **Features:**
 
 - Separates read-only checks, feedback repairs and host-managed babysitting under the applicable stopping policy
-- Ends watch wakes that change nothing without a message; in T3 Code, a single PR waits in a follow-up thread on the newest Luna model, or Claude Haiku without Codex, which hands each change that needs judgment to the model that started Drive, and unwatches before handing a turn back to you
+- Ends watch wakes that change nothing without a message, after a scripted triage; in T3 Code, watches a single PR from the thread that runs Drive and unwatches before handing a turn back to you
 - Collects threads, reviews, conversation, check annotations and reviewer logs
 - Reevaluates edited comments and new replies in resolved or outdated threads
 - Tests claims against current code and keeps independent repairs progressing

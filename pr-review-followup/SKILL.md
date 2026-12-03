@@ -39,12 +39,12 @@ or `logout`: every session on the machine shares the active account.
    reports. Reuse an active follow-up for this PR and
    reviewer, with its state file and waiting, instead of starting another. A
    status question without a follow-up request gets the `state` report only: no
-   waiting and no writes.
+   waiting and no writes, and an armed watch stays on.
 3. If `pr-review` just reviewed the current head, `record` it from that run (step
    3 of a tick); otherwise the first tick performs the full review.
 4. Run the first tick immediately; [cadence.md](references/cadence.md) says how
-   to wait between ticks on this host. A wake of a T3 triage thread follows
-   [triage.md](references/triage.md) instead of running a tick.
+   to wait between ticks on this host. In T3 Code, a watch wake first follows
+   [triage.md](references/triage.md), which decides whether it runs a tick.
 
 ## Run one tick
 
