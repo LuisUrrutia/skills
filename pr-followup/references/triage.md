@@ -30,7 +30,8 @@ on.
 ## Route a wake
 
 A wake can name several PRs: route each one by its own state, and end the turn
-only after all of them are routed.
+only after all of them are routed. A report that ends a PR's Drive names the PRs
+this thread still watches.
 
 1. A wake saying T3 stopped watching: report its exact message.
 2. A PR whose Drive turn waits on a delegated task: retain any step 3 event for

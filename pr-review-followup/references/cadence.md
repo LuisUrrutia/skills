@@ -25,8 +25,9 @@ arming, and each wake first follows that file.
   (`approval_uncertain`), or progress that waits only on time or an
   event the watch never reports, such as retrying a review that failed before
   recording, which then waits for the user to invoke the follow-up again. A blocker already reported and unchanged since the user's reply
-  ends the tick waiting instead. Other PRs' watches in this thread stay on and
-  keep it in Working, so the report names the PRs still watched.
+  ends the tick waiting instead. Other PRs' watches in this thread stay on, and
+  the report names those PRs; one still waiting on checks keeps the thread in
+  Working.
 - If arming fails, report why and schedule ticks as below.
 - Its comment-only stop is a loop guard: find the cause, such as a bot
   commenting on every event, before re-arming. After a stop for read failures, re-arm once reads

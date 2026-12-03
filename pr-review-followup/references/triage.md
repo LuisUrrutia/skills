@@ -17,7 +17,8 @@ owns no follow-up; leave it on.
 ## Route a wake
 
 A wake can name several PRs: route each one by its own state, and end the turn
-only after all of them are routed.
+only after all of them are routed. A report that ends a PR's follow-up names the
+PRs this thread still watches.
 
 1. A wake saying T3 stopped watching: report its exact message.
 2. Run `triage`. When it exits nonzero, run it once more; a second failure

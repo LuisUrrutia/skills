@@ -36,8 +36,10 @@ or `logout`: every session on the machine shares the active account.
    must print the reviewer; otherwise stop and report the blocker.
 2. Choose one state file per PR in the reviewed project's permitted scratch area.
    It is bound to that PR and reviewer and holds the recorded review and its
-   reports. Reuse an active follow-up for this PR and
-   reviewer, with its state file and waiting, instead of starting another. A
+   reports. Reuse an active follow-up for this PR,
+   reviewer and limits, with its state file and waiting, instead of starting
+   another; in T3 Code, find it as [triage.md](references/triage.md) says before
+   arming. A
    status question without a follow-up request gets the `state` report only: no
    waiting and no writes, and an armed watch stays on.
 3. If `pr-review` just reviewed the current head, `record` it from that run (step

@@ -142,6 +142,6 @@ Feedback scope never arms it, even when an authorized merge waits on checks.
   ends for the user: complete, blocked, a question or needed confirmation, or a
   hand-back above. When later work again waits on checks or reviews, take a fresh
   snapshot and re-arm, even after that unwatch. Answering a status question
-  keeps the watch. Other PRs' watches in this thread stay on and keep it in
-  Working, so the report names the PRs still watched.
+  keeps the watch. Other PRs' watches in this thread stay on, and the report
+  names those PRs; one still waiting on checks keeps the thread in Working.
 - Its comment-only stop is the loop guard above.

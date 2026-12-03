@@ -29,7 +29,7 @@ reason = "The 30-minute default was set at the user's direction when the skill w
 where = ["references/cadence.md", "references/triage.md", "SKILL.md#start-the-follow-up"]
 
 [[invariants]]
-rule = "The skill starts when the user asks to follow up a reviewed PR or when the pr-review skill hands over a review that left the PR unapproved. Implicit invocation stays enabled in Codex, and Claude Code does not use disable-model-invocation, so another skill and scheduled ticks can start it. An active follow-up for the same PR and reviewer is reused, and a status question gets only the state report."
+rule = "The skill starts when the user asks to follow up a reviewed PR or when the pr-review skill hands over a review that left the PR unapproved. Implicit invocation stays enabled in Codex, and Claude Code does not use disable-model-invocation, so another skill and scheduled ticks can start it. An active follow-up for the same PR, reviewer and limits is reused, and a status question gets only the state report."
 reason = "User decision on 2026-10-30 that every reviewed PR is followed up unless the user says otherwise. Codex hides a skill whose agents/openai.yaml sets allow_implicit_invocation false from the model's prompt; only an explicit $name still invokes it (codex-rs/ext/skills/src/provider/host.rs and the skill-creator openai_yaml reference in openai/codex, checked 2026-10-30). Reuse and the status-only report keep implicit selection from starting a second follow-up."
 where = ["SKILL.md#start-the-follow-up", "scripts/validate.sh"]
 
