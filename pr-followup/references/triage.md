@@ -40,6 +40,7 @@ this thread still watches.
 3. A wake saying no checks started, the PR left the merge queue, or a workflow
    awaits approval: run one Drive turn.
 4. Otherwise run `triage`. When it exits nonzero, run it once more; a second
+   failure because the head moved runs one Drive turn, and any other second
    failure unwatches and reports the exact message. Then follow its verdict:
    - `quiet`: nothing more for this PR, with no status message or further
      reads; the watch stays on.

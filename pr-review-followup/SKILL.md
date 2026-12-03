@@ -34,9 +34,10 @@ or `logout`: every session on the machine shares the active account.
    matched to an authenticated `gh` account. Ask only when the identity stays
    ambiguous. Under the binding, `gh api --hostname "$PR_HOST" user --jq .login`
    must print the reviewer; otherwise stop and report the blocker.
-2. Choose one state file per PR in the reviewed project's permitted scratch area.
-   It is bound to that PR and reviewer and holds the recorded review and its
-   reports. Reuse an active follow-up for this PR,
+2. Choose one state file per PR and set of limits, such as no approval, in the
+   reviewed project's permitted scratch area, so a follow-up never reads a review
+   recorded under other limits. It is bound to that PR and reviewer and holds the
+   recorded review and its reports. Reuse an active follow-up for this PR,
    reviewer and limits, with its state file and waiting, instead of starting
    another; in T3 Code, find it as [triage.md](references/triage.md) says before
    arming. A

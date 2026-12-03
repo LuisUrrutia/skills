@@ -10,7 +10,7 @@ In T3 Code, wait with `watch_pull_request` in this thread; an interval the user
 names selects the schedule below instead. Follow [triage.md](triage.md) before
 arming, and each wake first follows that file.
 
-- When a tick ends waiting and no watch is on, arm it
+- When a tick ends waiting and this PR has no watch, arm it
   right after the tick's final read and end the turn. End that report with the
   PR URL, reviewer, state file path and what each wake runs, and say that the
   events below that never wake it wait for another invocation.
